@@ -17,6 +17,19 @@ function parseBody(req) {
   return req.body;
 }
 
+function cleanLot(val, fallback = '34') {
+  const s = String(val == null ? '' : val).trim();
+  return s || fallback;
+}
+
+async function ensureLotExists(client, lotCode) {
+  if (!lotCode || lotCode === 'ALL') return;
+  await client.query(
+    'INSERT INTO lots (code, note) VALUES ($1, $2) ON CONFLICT (code) DO NOTHING',
+    [lotCode, '']
+  );
+}
+
 module.exports = async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -55,9 +68,10 @@ module.exports = async (req, res) => {
       const session = requireAuth(req, res);
       if (!session) return;
       const pool = getPool();
-      const [catRes, prodRes] = await Promise.all([
+      const [catRes, lotRes, prodRes] = await Promise.all([
         pool.query('SELECT name, color, keywords, sort_order FROM categories ORDER BY sort_order ASC, name ASC'),
-        pool.query('SELECT id, category, sku, part, name, carton FROM products ORDER BY carton ASC NULLS LAST, sku ASC, name ASC')
+        pool.query('SELECT code, note FROM lots ORDER BY CASE WHEN code ~ \'^[0-9]+$\' THEN code::bigint ELSE -1 END DESC, code ASC'),
+        pool.query('SELECT id, category, lot, sku, part, name, carton FROM products ORDER BY carton ASC NULLS LAST, sku ASC, name ASC')
       ]);
       let users = [];
       if (session.role === 'admin') {
@@ -67,9 +81,84 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         user: { username: session.username, role: session.role },
         categories: catRes.rows.map(c => ({ name: c.name, color: c.color, keywords: c.keywords || [] })),
-        catalog: prodRes.rows,
+        lots: lotRes.rows.map(l => ({ code: l.code, note: l.note || '' })),
+        catalog: prodRes.rows.map(p => ({ ...p, lot: cleanLot(p.lot, '34') })),
         users
       });
+    }
+
+    // LOTS
+    if (pathname === '/api/lots') {
+      const pool = getPool();
+      if (method === 'GET') {
+        if (!requireAuth(req, res)) return;
+        const { rows } = await pool.query('SELECT code, note FROM lots ORDER BY CASE WHEN code ~ \'^[0-9]+$\' THEN code::bigint ELSE -1 END DESC, code ASC');
+        return res.status(200).json({ lots: rows });
+      }
+      if (method === 'POST') {
+        if (!requireAdmin(req, res)) return;
+        const code = cleanLot(body.code, '');
+        const note = String(body.note || '').trim();
+        if (!code) return res.status(400).json({ error: 'Lot number/code is required' });
+        const { rows } = await pool.query(
+          'INSERT INTO lots (code, note) VALUES ($1, $2) RETURNING code, note',
+          [code, note]
+        );
+        return res.status(201).json({ lot: rows[0] });
+      }
+    }
+
+    if (pathname.startsWith('/api/lots/')) {
+      if (!requireAdmin(req, res)) return;
+      const origCode = decodeURIComponent(pathname.slice('/api/lots/'.length));
+      const pool = getPool();
+      if (method === 'PUT') {
+        const newCode = cleanLot(body.code, origCode);
+        const note = String(body.note || '').trim();
+        if (!newCode) return res.status(400).json({ error: 'Lot number/code is required' });
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const { rows } = await client.query(
+            'UPDATE lots SET code=$1, note=$2 WHERE code=$3 RETURNING code, note',
+            [newCode, note, origCode]
+          );
+          if (!rows[0]) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Lot not found' });
+          }
+          if (newCode !== origCode) {
+            await client.query('UPDATE products SET lot=$1 WHERE lot=$2', [newCode, origCode]);
+          }
+          await client.query('COMMIT');
+          return res.status(200).json({ lot: rows[0] });
+        } catch (err) {
+          await client.query('ROLLBACK');
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+      if (method === 'DELETE') {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const { rows: countRows } = await client.query('SELECT COUNT(*)::int AS cnt FROM lots');
+          if (countRows[0].cnt <= 1) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cannot delete the last remaining lot' });
+          }
+          await client.query('DELETE FROM products WHERE lot=$1', [origCode]);
+          await client.query('DELETE FROM lots WHERE code=$1', [origCode]);
+          await client.query('COMMIT');
+          return res.status(200).json({ ok: true });
+        } catch (err) {
+          await client.query('ROLLBACK');
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
     }
 
     // PRODUCTS
@@ -77,18 +166,28 @@ module.exports = async (req, res) => {
       const pool = getPool();
       if (method === 'GET') {
         if (!requireAuth(req, res)) return;
-        const { rows } = await pool.query('SELECT id, category, sku, part, name, carton FROM products ORDER BY carton ASC NULLS LAST, sku ASC');
+        const lotFilter = url.searchParams.get('lot');
+        if (lotFilter && lotFilter !== 'ALL') {
+          const { rows } = await pool.query(
+            'SELECT id, category, lot, sku, part, name, carton FROM products WHERE lot=$1 ORDER BY carton ASC NULLS LAST, sku ASC',
+            [lotFilter]
+          );
+          return res.status(200).json({ products: rows });
+        }
+        const { rows } = await pool.query('SELECT id, category, lot, sku, part, name, carton FROM products ORDER BY carton ASC NULLS LAST, sku ASC');
         return res.status(200).json({ products: rows });
       }
       if (method === 'POST') {
         if (!requireAdmin(req, res)) return;
-        const { category, sku = '', part = '', name, carton } = body;
+        const { category, lot, sku = '', part = '', name, carton } = body;
         if (!category || !name) return res.status(400).json({ error: 'Category and name are required' });
+        const lotCode = cleanLot(lot, '34');
         const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const cartonNum = (carton === null || carton === undefined || carton === '') ? null : Number(carton);
+        await ensureLotExists(pool, lotCode);
         const { rows } = await pool.query(
-          'INSERT INTO products (id, category, sku, part, name, carton) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, category, sku, part, name, carton',
-          [id, String(category).trim(), String(sku).trim(), String(part).trim(), String(name).trim(), Number.isFinite(cartonNum) ? cartonNum : null]
+          'INSERT INTO products (id, category, lot, sku, part, name, carton) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, category, lot, sku, part, name, carton',
+          [id, String(category).trim(), lotCode, String(sku).trim(), String(part).trim(), String(name).trim(), Number.isFinite(cartonNum) ? cartonNum : null]
         );
         return res.status(201).json({ product: rows[0] });
       }
@@ -99,12 +198,14 @@ module.exports = async (req, res) => {
       const id = decodeURIComponent(pathname.slice('/api/products/'.length));
       const pool = getPool();
       if (method === 'PUT') {
-        const { category, sku = '', part = '', name, carton } = body;
+        const { category, lot, sku = '', part = '', name, carton } = body;
         if (!category || !name) return res.status(400).json({ error: 'Category and name are required' });
+        const lotCode = cleanLot(lot, '34');
         const cartonNum = (carton === null || carton === undefined || carton === '') ? null : Number(carton);
+        await ensureLotExists(pool, lotCode);
         const { rows } = await pool.query(
-          'UPDATE products SET category=$1, sku=$2, part=$3, name=$4, carton=$5 WHERE id=$6 RETURNING id, category, sku, part, name, carton',
-          [String(category).trim(), String(sku).trim(), String(part).trim(), String(name).trim(), Number.isFinite(cartonNum) ? cartonNum : null, id]
+          'UPDATE products SET category=$1, lot=$2, sku=$3, part=$4, name=$5, carton=$6 WHERE id=$7 RETURNING id, category, lot, sku, part, name, carton',
+          [String(category).trim(), lotCode, String(sku).trim(), String(part).trim(), String(name).trim(), Number.isFinite(cartonNum) ? cartonNum : null, id]
         );
         if (!rows[0]) return res.status(404).json({ error: 'Product not found' });
         return res.status(200).json({ product: rows[0] });
@@ -138,21 +239,28 @@ module.exports = async (req, res) => {
 
     if (pathname === '/api/categories/clear' && method === 'POST') {
       if (!requireAdmin(req, res)) return;
-      const { category } = body;
+      const { category, lot } = body;
       if (!category) return res.status(400).json({ error: 'Category required' });
-      const result = await getPool().query('DELETE FROM products WHERE category=$1', [String(category)]);
+      let result;
+      if (lot && lot !== 'ALL') {
+        result = await getPool().query('DELETE FROM products WHERE category=$1 AND lot=$2', [String(category), String(lot)]);
+      } else {
+        result = await getPool().query('DELETE FROM products WHERE category=$1', [String(category)]);
+      }
       return res.status(200).json({ ok: true, deleted: result.rowCount });
     }
 
     if (pathname === '/api/categories/import' && method === 'POST') {
       if (!requireAdmin(req, res)) return;
-      const { items, targetCategory = 'AUTO', mode = 'append' } = body;
+      const { items, targetCategory = 'AUTO', targetLot = '34', mode = 'append' } = body;
       if (!Array.isArray(items)) return res.status(400).json({ error: 'Items array required' });
+      const lotCode = cleanLot(targetLot, '34');
       const client = await getPool().connect();
       try {
         await client.query('BEGIN');
+        await ensureLotExists(client, lotCode);
         if (mode === 'replace' && targetCategory !== 'AUTO') {
-          await client.query('DELETE FROM products WHERE category=$1', [String(targetCategory)]);
+          await client.query('DELETE FROM products WHERE category=$1 AND lot=$2', [String(targetCategory), lotCode]);
         }
         let inserted = 0;
         const now = Date.now();
@@ -161,18 +269,20 @@ module.exports = async (req, res) => {
           if (!it || (!it.name && !it.sku && !it.part)) continue;
           const id = `imp-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`;
           const cat = String(it.category || targetCategory || 'Other');
+          const rowLot = cleanLot(it.lot, lotCode);
+          if (rowLot !== lotCode) await ensureLotExists(client, rowLot);
           const sku = String(it.sku || '').trim();
           const part = String(it.part || '').trim();
           const name = String(it.name || (part ? `Part ${part}` : sku)).trim();
           const cartonNum = (it.carton === null || it.carton === undefined || it.carton === '') ? null : Number(it.carton);
           await client.query(
-            'INSERT INTO products (id, category, sku, part, name, carton) VALUES ($1, $2, $3, $4, $5, $6)',
-            [id, cat, sku, part, name, Number.isFinite(cartonNum) ? cartonNum : null]
+            'INSERT INTO products (id, category, lot, sku, part, name, carton) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+            [id, cat, rowLot, sku, part, name, Number.isFinite(cartonNum) ? cartonNum : null]
           );
           inserted++;
         }
         await client.query('COMMIT');
-        return res.status(200).json({ ok: true, inserted });
+        return res.status(200).json({ ok: true, inserted, lot: lotCode });
       } catch (err) {
         await client.query('ROLLBACK');
         throw err;
@@ -184,12 +294,22 @@ module.exports = async (req, res) => {
     if (pathname === '/api/categories/export' && method === 'GET') {
       if (!requireAdmin(req, res)) return;
       const name = url.searchParams.get('name') || '';
-      const { rows } = await getPool().query(
-        'SELECT sku, name, part, carton FROM products WHERE category=$1 ORDER BY carton ASC NULLS LAST, sku ASC',
-        [name]
-      );
+      const lot = url.searchParams.get('lot') || 'ALL';
+      let rows;
+      if (lot && lot !== 'ALL') {
+        ({ rows } = await getPool().query(
+          'SELECT lot, sku, name, part, carton FROM products WHERE category=$1 AND lot=$2 ORDER BY carton ASC NULLS LAST, sku ASC',
+          [name, lot]
+        ));
+      } else {
+        ({ rows } = await getPool().query(
+          'SELECT lot, sku, name, part, carton FROM products WHERE category=$1 ORDER BY lot ASC, carton ASC NULLS LAST, sku ASC',
+          [name]
+        ));
+      }
       const out = rows.map(x => {
         const obj = {
+          lot: cleanLot(x.lot, '34'),
           sku: x.sku || null,
           product_name: x.name || null,
           carton_number: (x.carton === null || x.carton === undefined) ? null : Number(x.carton)
@@ -198,8 +318,9 @@ module.exports = async (req, res) => {
         return obj;
       });
       const slug = String(name || 'category').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category';
+      const lotSuffix = (lot && lot !== 'ALL') ? `-lot-${String(lot).toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
       res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="${slug}-${new Date().toISOString().slice(0, 10)}.json"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${slug}${lotSuffix}-${new Date().toISOString().slice(0, 10)}.json"`);
       return res.status(200).send(JSON.stringify(out, null, 2));
     }
 

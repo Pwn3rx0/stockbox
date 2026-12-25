@@ -188,7 +188,10 @@
                 <i data-lucide="x" class="w-4 h-4"></i>
               </button>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="search-lot-filter" class="px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50 text-indigo-900 font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" title="Filter by Lot">
+                <option value="ALL">All Lots</option>
+              </select>
               <select id="search-sort" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="carton-asc">Sort: Carton Low → High</option>
                 <option value="carton-desc">Sort: Carton High → Low</option>
@@ -214,6 +217,7 @@
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="px-4 py-3 whitespace-nowrap">Lot</th>
                   <th class="px-4 py-3 whitespace-nowrap">Category</th>
                   <th class="px-4 py-3 whitespace-nowrap">SKU</th>
                   <th class="px-4 py-3 whitespace-nowrap">Part</th>
@@ -275,6 +279,9 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div id="transfer-stats-strip" class="flex flex-wrap items-center gap-2 text-xs"></div>
             <div class="flex flex-wrap items-center gap-2">
+              <select id="transfer-lot-filter" class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 text-xs font-semibold text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" title="Choose which lot to search for cartons">
+                <option value="ALL">All Lots</option>
+              </select>
               <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
                 <input id="part-match-toggle" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
                 Match by part code if SKU missing
@@ -300,7 +307,7 @@
                     <th class="px-4 py-3 whitespace-nowrap">SKU</th>
                     <th class="px-4 py-3 min-w-[260px]">Name</th>
                     <th class="px-4 py-3 whitespace-nowrap text-center">Stock Transfer</th>
-                    <th class="px-4 py-3 whitespace-nowrap text-center">Carton</th>
+                    <th class="px-4 py-3 whitespace-nowrap text-center">Lot / Carton</th>
                   </tr>
                 </thead>
                 <tbody id="transfer-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
@@ -312,6 +319,32 @@
 
       <!-- TAB 3: ADMIN PANEL -->
       <section id="tab-admin" class="tab-panel hidden space-y-5 fade-in">
+        <!-- Lots Management -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Lots Management</h2>
+              <p class="text-xs text-slate-500">Create separate warehouse lots (e.g. Lot 34, Lot 32). The same product can have different box numbers in each lot, or exist only in one lot.</p>
+            </div>
+            <button id="open-add-lot-btn" class="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+              <i data-lucide="layers" class="w-4 h-4"></i> Add Lot
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th class="px-4 py-2.5">Lot</th>
+                  <th class="px-4 py-2.5 hidden sm:table-cell">Note</th>
+                  <th class="px-4 py-2.5 text-center">Items</th>
+                  <th class="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="lots-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Category Management -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -319,9 +352,14 @@
               <h2 class="text-base font-bold text-slate-900">Category Management</h2>
               <p class="text-xs text-slate-500">Add custom categories (e.g. Housing), edit keywords &amp; order, upload a JSON file per category, or clear/delete data.</p>
             </div>
-            <button id="open-add-cat-btn" class="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
-              <i data-lucide="folder-plus" class="w-4 h-4"></i> Add Category
-            </button>
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <select id="cat-panel-lot-filter" class="px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50/50 text-xs font-semibold text-indigo-900" title="Filter category counts, export, and clear by lot">
+                <option value="ALL">All Lots</option>
+              </select>
+              <button id="open-add-cat-btn" class="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="folder-plus" class="w-4 h-4"></i> Add Category
+              </button>
+            </div>
           </div>
           <input id="cat-row-upload-input" type="file" accept=".json" class="hidden" />
           <div class="overflow-x-auto">
@@ -372,7 +410,11 @@
               <h2 class="text-base font-bold text-slate-900">Catalog Data Management</h2>
               <p class="text-xs text-slate-500 mt-0.5">Import JSON files like <code>battery-org.json</code>, <code>Battery-copy.json</code>, <code>fans_output.json</code>, or <code>keyboards_output.json</code> to add or update cartons.</p>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Target Lot</label>
+                <select id="import-lot-select" class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/40 text-sm font-semibold text-indigo-900"></select>
+              </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Import Category</label>
                 <select id="import-cat-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
@@ -416,9 +458,15 @@
       </div>
       <form id="product-form" class="p-5 space-y-3.5">
         <input type="hidden" id="prod-id" />
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
-          <select id="prod-cat" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Lot</label>
+            <select id="prod-lot" required class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/40 text-sm font-semibold text-indigo-900"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+            <select id="prod-cat" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -524,11 +572,41 @@
         <h3 class="text-base font-bold text-slate-900">Upload JSON for Category</h3>
         <p class="text-xs text-slate-600 mt-1" id="cat-upload-desc">Choose how to import items.</p>
       </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Target Lot</label>
+        <select id="cat-upload-lot-select" class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/40 text-sm font-semibold text-indigo-900"></select>
+        <p class="text-[11px] text-slate-500 mt-1">Replace only updates this category inside the selected lot (other lots stay untouched).</p>
+      </div>
       <div class="flex flex-col gap-2">
-        <button type="button" id="cat-upload-append-btn" class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Add / Append to existing items</button>
-        <button type="button" id="cat-upload-replace-btn" class="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold">Replace all items in this category</button>
+        <button type="button" id="cat-upload-append-btn" class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Add / Append to selected lot</button>
+        <button type="button" id="cat-upload-replace-btn" class="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold">Replace category in selected lot</button>
         <button type="button" class="close-modal-btn w-full px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600" data-target="cat-upload-modal">Cancel</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT LOT -->
+  <div id="lot-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="lot-modal-title" class="text-base font-bold text-slate-900">Add Lot</h3>
+        <button class="close-modal-btn text-slate-400 hover:text-slate-600" data-target="lot-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="lot-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="edit-lot-original" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Lot Number / Code</label>
+          <input id="lot-code-input" type="text" required placeholder="e.g. 32" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Note (optional)</label>
+          <input id="lot-note-input" type="text" placeholder="e.g. Batteries & Keyboards shipment" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal-btn px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700" data-target="lot-modal">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Save Lot</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -655,8 +733,13 @@
       const data = await api('/api/bootstrap');
       currentUser = data.user;
       categories = data.categories;
-      catalog = data.catalog;
+      lots = (data.lots && data.lots.length > 0) ? data.lots : [{ code: '34', note: '' }];
+      catalog = (data.catalog || []).map(p => ({ ...p, lot: p.lot || '34' }));
       users = data.users || [];
+      if (selectedLot !== 'ALL' && !lots.some(l => l.code === selectedLot)) selectedLot = 'ALL';
+      if (transferLot !== 'ALL' && !lots.some(l => l.code === transferLot)) transferLot = 'ALL';
+      if (catPanelLot !== 'ALL' && !lots.some(l => l.code === catPanelLot)) catPanelLot = 'ALL';
+      syncLotUI();
       applyAuthView();
     }
 
@@ -664,10 +747,14 @@
     let users = [];
     let catalog = [];
     let categories = [];
+    let lots = [{ code: '34', note: '' }];
     let currentUser = null;
     let pendingCatUpload = null;
     let activeTab = 'search';
     let selectedCat = 'ALL';
+    let selectedLot = 'ALL';
+    let transferLot = 'ALL';
+    let catPanelLot = 'ALL';
     let searchPage = 1;
     const PAGE_SIZE = 30;
     let rawTransferRows = [];
@@ -768,7 +855,7 @@
         switchTab(activeTab);
         renderCatalogStats();
         renderSearchTable();
-        if (currentUser.role === 'admin') { renderCategoriesTable(); renderUsersTable(); }
+        if (currentUser.role === 'admin') { renderLotsTable(); renderCategoriesTable(); renderUsersTable(); }
       }
       if (window.lucide) lucide.createIcons();
     }
@@ -793,7 +880,7 @@
           btn.classList.add('text-slate-600', 'hover:text-slate-900');
         }
       });
-      if (tab === 'admin') { renderCategoriesTable(); renderUsersTable(); }
+      if (tab === 'admin') { renderLotsTable(); renderCategoriesTable(); renderUsersTable(); }
       if (window.lucide) lucide.createIcons();
     }
 
@@ -846,6 +933,107 @@
     }
 
     // CATALOG SEARCH & STATS
+    function syncLotUI() {
+      const lotCounts = {};
+      catalog.forEach(item => {
+        const l = item.lot || '34';
+        lotCounts[l] = (lotCounts[l] || 0) + 1;
+      });
+      const allLotOptions = (includeAll) => {
+        let opts = includeAll ? `<option value="ALL">All Lots (${catalog.length})</option>` : '';
+        lots.forEach(l => {
+          opts += `<option value="${escapeHtml(l.code)}">Lot ${escapeHtml(l.code)} (${lotCounts[l.code] || 0})</option>`;
+        });
+        return opts;
+      };
+      const setSel = (id, val, includeAll) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerHTML = allLotOptions(includeAll);
+        if (Array.from(el.options).some(o => o.value === val)) el.value = val;
+        else if (el.options.length > 0) el.value = el.options[0].value;
+      };
+      setSel('search-lot-filter', selectedLot, true);
+      setSel('transfer-lot-filter', transferLot, true);
+      setSel('cat-panel-lot-filter', catPanelLot, true);
+      setSel('import-lot-select', selectedLot !== 'ALL' ? selectedLot : (lots[0]?.code || '34'), false);
+      setSel('prod-lot', selectedLot !== 'ALL' ? selectedLot : (lots[0]?.code || '34'), false);
+      setSel('cat-upload-lot-select', catPanelLot !== 'ALL' ? catPanelLot : (lots[0]?.code || '34'), false);
+    }
+
+    function renderLotsTable() {
+      const tbody = document.getElementById('lots-tbody');
+      if (!tbody) return;
+      const counts = {};
+      catalog.forEach(item => {
+        const l = item.lot || '34';
+        counts[l] = (counts[l] || 0) + 1;
+      });
+      tbody.innerHTML = lots.map(l => {
+        const cnt = counts[l.code] || 0;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs font-extrabold">Lot ${escapeHtml(l.code)}</span>
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-500 hidden sm:table-cell">${escapeHtml(l.note || '—')}</td>
+            <td class="px-4 py-3 text-center font-bold text-slate-800 whitespace-nowrap">${cnt}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button type="button" class="view-lot-btn px-2 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold mr-1" data-code="${escapeHtml(l.code)}" title="View items in Lot ${escapeHtml(l.code)}">View</button>
+              <button type="button" class="edit-lot-btn p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50" data-code="${escapeHtml(l.code)}" title="Edit lot"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+              <button type="button" class="del-lot-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-25" data-code="${escapeHtml(l.code)}" ${lots.length <= 1 ? 'disabled' : ''} title="Delete lot"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.view-lot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedLot = btn.dataset.code;
+          searchPage = 1;
+          syncLotUI();
+          switchTab('search');
+          renderCatalogStats();
+          renderSearchTable();
+        });
+      });
+
+      tbody.querySelectorAll('.edit-lot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const l = lots.find(x => x.code === btn.dataset.code);
+          if (!l) return;
+          document.getElementById('lot-modal-title').textContent = 'Edit Lot';
+          document.getElementById('edit-lot-original').value = l.code;
+          document.getElementById('lot-code-input').value = l.code;
+          document.getElementById('lot-note-input').value = l.note || '';
+          openModal('lot-modal');
+        });
+      });
+
+      tbody.querySelectorAll('.del-lot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.code;
+          const cnt = counts[code] || 0;
+          const msg = cnt > 0
+            ? `Delete Lot ${code} and remove all ${cnt} items inside it?`
+            : `Delete empty Lot ${code}?`;
+          openConfirm('Delete Lot', msg, async () => {
+            try {
+              await api(`/api/lots/${encodeURIComponent(code)}`, { method: 'DELETE' });
+              if (selectedLot === code) selectedLot = 'ALL';
+              if (transferLot === code) transferLot = 'ALL';
+              if (catPanelLot === code) catPanelLot = 'ALL';
+              await loadBootstrapData();
+              if (rawTransferRows.length > 0) processTransferRows();
+              showToast(`Lot ${code} deleted`, 'success');
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
     function renderCatalogStats() {
       syncCategoryUI();
       const wrap = document.getElementById('catalog-stats');
@@ -885,11 +1073,13 @@
       if (q) clearBtn.classList.remove('hidden'); else clearBtn.classList.add('hidden');
 
       let items = catalog.filter(item => {
+        if (selectedLot !== 'ALL' && (item.lot || '34') !== selectedLot) return false;
         if (selectedCat !== 'ALL' && item.category !== selectedCat) return false;
         if (!q) return true;
         return (item.sku || '').toLowerCase().includes(q)
           || (item.part || '').toLowerCase().includes(q)
           || (item.name || '').toLowerCase().includes(q)
+          || (`lot ${item.lot || '34'}`).toLowerCase().includes(q)
           || String(item.carton ?? '').toLowerCase() === q;
       });
 
@@ -948,6 +1138,9 @@
 
         return `
           <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-bold">L${escapeHtml(item.lot || '34')}</span>
+            </td>
             <td class="px-4 py-3 whitespace-nowrap">
               <span class="inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold ${st.badge}">${escapeHtml(item.category)}</span>
             </td>
@@ -1031,43 +1224,70 @@
       const skuNorm = normalizeKey(row.sku);
       const nameUpper = normalizeKey(row.name);
       const targetCat = row.category;
+      const pool = transferLot === 'ALL'
+        ? catalog
+        : catalog.filter(item => (item.lot || '34') === transferLot);
+
+      const dedupePairs = (items) => {
+        const seen = new Set();
+        const pairs = [];
+        items.forEach(item => {
+          const num = Number(item.carton);
+          if (isNaN(num)) return;
+          const lot = item.lot || '34';
+          const key = `${lot}#${num}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            pairs.push({ lot, carton: num });
+          }
+        });
+        pairs.sort((a, b) => {
+          if (a.lot !== b.lot) return b.lot.localeCompare(a.lot, undefined, { numeric: true });
+          return a.carton - b.carton;
+        });
+        return pairs;
+      };
+
+      const formatResult = (pairs, matchType) => {
+        const cartons = [...new Set(pairs.map(p => p.carton))].sort((a, b) => a - b);
+        const text = transferLot !== 'ALL'
+          ? cartons.join(', ')
+          : pairs.map(p => `L${p.lot}: #${p.carton}`).join(' | ');
+        return { cartons, pairs, text, matchType };
+      };
 
       // 1. Exact SKU match
       if (skuNorm) {
-        let exact = catalog.filter(item => normalizeKey(item.sku) === skuNorm && item.carton !== null && item.carton !== undefined && item.carton !== '');
+        const exact = pool.filter(item => normalizeKey(item.sku) === skuNorm && item.carton !== null && item.carton !== undefined && item.carton !== '');
         if (exact.length > 0) {
-          const cartons = [...new Set(exact.map(x => Number(x.carton)).filter(n => !isNaN(n)))].sort((a, b) => a - b);
-          if (cartons.length > 0) return { cartons, matchType: 'SKU' };
+          const pairs = dedupePairs(exact);
+          if (pairs.length > 0) return formatResult(pairs, 'SKU');
         }
       }
 
       // 2. Fallback: Match by battery part code appearing inside product name
       if (usePartFallback && (targetCat === 'Battery Original' || targetCat === 'Battery Copy')) {
-        const matchedCartons = new Set();
-        const partCandidates = catalog.filter(item =>
+        const matchedItems = [];
+        const partCandidates = pool.filter(item =>
           (item.category === 'Battery Original' || item.category === 'Battery Copy') &&
           item.part && item.carton !== null && item.carton !== undefined && item.carton !== ''
         );
 
-        // Sort longest part codes first for stronger specificity
         partCandidates.forEach(item => {
           const rawPart = String(item.part).replace(/\[.*?\]|\{.*?\}/g, '').replace(/[\u4e00-\u9fff]/g, '').trim().toUpperCase();
           if (rawPart.length < 4) return;
-          // Match exact token or with optional trailing XL (e.g. RR03 matches RR03XL)
           const escaped = rawPart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const re = new RegExp(`(^|[^A-Z0-9])${escaped}(XL)?([^A-Z0-9]|$)`);
           if (re.test(nameUpper)) {
-            const num = Number(item.carton);
-            if (!isNaN(num)) matchedCartons.add(num);
+            matchedItems.push(item);
           }
         });
 
-        if (matchedCartons.size > 0) {
-          return { cartons: [...matchedCartons].sort((a, b) => a - b), matchType: 'Part' };
-        }
+        const pairs = dedupePairs(matchedItems);
+        if (pairs.length > 0) return formatResult(pairs, 'Part');
       }
 
-      return { cartons: [], matchType: 'None' };
+      return { cartons: [], pairs: [], text: '—', matchType: 'None' };
     }
 
     function pickField(obj, keys) {
@@ -1110,7 +1330,8 @@
           category,
           qty,
           cartons: match.cartons,
-          cartonText: match.cartons.length > 0 ? match.cartons.join(', ') : '—',
+          lotPairs: match.pairs || [],
+          cartonText: match.text || '—',
           matchType: match.matchType,
           sortCarton,
           fromLoc,
@@ -1326,7 +1547,8 @@
       doc.text('Stock Transfer Picking List', marginX, 11);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9.5);
-      doc.text(`Date: ${today}   |   Lines: ${processedTransferRows.length}   |   Total Qty: ${totalQty}`, marginX, 18.5);
+      const lotLabel = transferLot === 'ALL' ? 'All Lots' : `Lot ${transferLot}`;
+      doc.text(`Date: ${today}   |   Lot: ${lotLabel}   |   Lines: ${processedTransferRows.length}   |   Total Qty: ${totalQty}`, marginX, 18.5);
 
       let cursorY = 30;
 
@@ -1361,7 +1583,7 @@
         doc.autoTable({
           startY: cursorY,
           margin: { left: marginX, right: marginX },
-          head: [['SKU', 'Name', 'Stock\nTransfer', 'Carton']],
+          head: [['SKU', 'Name', 'Stock\nTransfer', transferLot === 'ALL' ? 'Lot / Carton' : 'Carton']],
           body: bodyRows,
           theme: 'grid',
           styles: {
@@ -1386,10 +1608,10 @@
             fillColor: [248, 250, 252]
           },
           columnStyles: {
-            0: { cellWidth: 27, fontStyle: 'bold' },
-            1: { cellWidth: 112 },
-            2: { cellWidth: 23, halign: 'center', fontStyle: 'bold' },
-            3: { cellWidth: 26, halign: 'center', fontStyle: 'bold', fontSize: 10.5 }
+            0: { cellWidth: 26, fontStyle: 'bold' },
+            1: { cellWidth: 103 },
+            2: { cellWidth: 21, halign: 'center', fontStyle: 'bold' },
+            3: { cellWidth: 38, halign: 'center', fontStyle: 'bold', fontSize: 9.5 }
           }
         });
 
@@ -1417,6 +1639,8 @@
       document.getElementById('product-modal-title').textContent = 'Add Product';
       document.getElementById('prod-id').value = '';
       syncCategoryUI();
+      syncLotUI();
+      document.getElementById('prod-lot').value = selectedLot !== 'ALL' ? selectedLot : (lots[0]?.code || '34');
       document.getElementById('prod-cat').value = categories[0]?.name || 'Battery Original';
       document.getElementById('prod-sku').value = '';
       document.getElementById('prod-part').value = '';
@@ -1428,8 +1652,10 @@
     function openEditProductModal(id) {
       const item = catalog.find(x => x.id === id);
       if (!item) return;
+      syncLotUI();
       document.getElementById('product-modal-title').textContent = 'Edit Product';
       document.getElementById('prod-id').value = item.id;
+      document.getElementById('prod-lot').value = item.lot || '34';
       document.getElementById('prod-cat').value = item.category;
       document.getElementById('prod-sku').value = item.sku || '';
       document.getElementById('prod-part').value = item.part || '';
@@ -1439,11 +1665,12 @@
     }
 
     // ADMIN: CATEGORY CRUD & PER-CATEGORY JSON IMPORT
-    async function importJsonArrayIntoCategory(arr, targetCat, mode) {
+    async function importJsonArrayIntoCategory(arr, targetCat, mode, targetLot = '34') {
       if (!Array.isArray(arr)) {
         showToast('JSON file must be an array of products', 'error');
         return;
       }
+      const cleanTargetLot = String(targetLot || '34').trim() || '34';
       const items = [];
       arr.forEach(row => {
         const name = String(row.product_name || row.name || row.Product || '').trim();
@@ -1451,18 +1678,19 @@
         const part = String(row.battery_part || row.part || '').trim();
         const rawCarton = row.carton_number ?? row.carton ?? row.Carton ?? null;
         const carton = (rawCarton === '' || rawCarton === undefined) ? null : rawCarton;
+        const rowLot = String(row.lot || row.Lot || cleanTargetLot).trim() || cleanTargetLot;
         if (!name && !sku && !part) return;
         const cat = targetCat === 'AUTO' ? classifyTransferRow(name, row.category || row.Category || '') : targetCat;
-        items.push({ category: cat, sku, part, name: name || (part ? `Part ${part}` : sku), carton });
+        items.push({ category: cat, lot: rowLot, sku, part, name: name || (part ? `Part ${part}` : sku), carton });
       });
       try {
         const res = await api('/api/categories/import', {
           method: 'POST',
-          body: JSON.stringify({ items, targetCategory: targetCat, mode })
+          body: JSON.stringify({ items, targetCategory: targetCat, targetLot: cleanTargetLot, mode })
         });
         await loadBootstrapData();
         if (rawTransferRows.length > 0) processTransferRows();
-        showToast(`${mode === 'replace' ? 'Replaced with' : 'Imported'} ${res.inserted} items in database`, 'success');
+        showToast(`${mode === 'replace' ? 'Replaced with' : 'Imported'} ${res.inserted} items into Lot ${res.lot || cleanTargetLot}`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -1472,7 +1700,10 @@
       const tbody = document.getElementById('categories-tbody');
       if (!tbody) return;
       const counts = {};
-      catalog.forEach(item => { counts[item.category] = (counts[item.category] || 0) + 1; });
+      catalog.forEach(item => {
+        if (catPanelLot !== 'ALL' && (item.lot || '34') !== catPanelLot) return;
+        counts[item.category] = (counts[item.category] || 0) + 1;
+      });
 
       tbody.innerHTML = categories.map((c, idx) => {
         const st = getCatStyle(c.name);
@@ -1542,8 +1773,9 @@
             return;
           }
           const name = btn.dataset.name;
-          window.location.href = `/api/categories/export?name=${encodeURIComponent(name)}`;
-          showToast(`Downloading JSON for "${name}"`, 'success');
+          const lotParam = catPanelLot !== 'ALL' ? `&lot=${encodeURIComponent(catPanelLot)}` : '';
+          window.location.href = `/api/categories/export?name=${encodeURIComponent(name)}${lotParam}`;
+          showToast(`Downloading JSON for "${name}"${catPanelLot !== 'ALL' ? ` (Lot ${catPanelLot})` : ''}`, 'success');
         });
       });
 
@@ -1557,13 +1789,14 @@
       tbody.querySelectorAll('.clear-cat-data-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const name = btn.dataset.name;
-          const cnt = catalog.filter(x => x.category === name).length;
-          openConfirm('Clear Category Data', `Remove all ${cnt} items inside "${name}" from the database? The category itself will stay.`, async () => {
+          const cnt = catalog.filter(x => x.category === name && (catPanelLot === 'ALL' || (x.lot || '34') === catPanelLot)).length;
+          const scopeText = catPanelLot === 'ALL' ? 'across ALL lots' : `in Lot ${catPanelLot}`;
+          openConfirm('Clear Category Data', `Remove all ${cnt} items inside "${name}" ${scopeText}? Other lots and the category itself will stay.`, async () => {
             try {
-              await api('/api/categories/clear', { method: 'POST', body: JSON.stringify({ category: name }) });
+              await api('/api/categories/clear', { method: 'POST', body: JSON.stringify({ category: name, lot: catPanelLot }) });
               await loadBootstrapData();
               if (rawTransferRows.length > 0) processTransferRows();
-              showToast(`Cleared items from "${name}"`, 'success');
+              showToast(`Cleared items from "${name}" (${catPanelLot === 'ALL' ? 'All Lots' : 'Lot ' + catPanelLot})`, 'success');
             } catch (err) { showToast(err.message, 'error'); }
           });
         });
@@ -1761,6 +1994,7 @@
       document.getElementById('product-form').addEventListener('submit', async e => {
         e.preventDefault();
         const id = document.getElementById('prod-id').value;
+        const lot = document.getElementById('prod-lot').value || '34';
         const cat = document.getElementById('prod-cat').value;
         const sku = document.getElementById('prod-sku').value.trim();
         const part = document.getElementById('prod-part').value.trim();
@@ -1769,18 +2003,20 @@
         const carton = cartonVal === '' ? null : Number(cartonVal);
         try {
           if (id) {
-            const { product } = await api(`/api/products/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ category: cat, sku, part, name, carton }) });
+            const { product } = await api(`/api/products/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ category: cat, lot, sku, part, name, carton }) });
             const idx = catalog.findIndex(x => x.id === id);
             if (idx !== -1) catalog[idx] = product;
             showToast('Product updated in database', 'success');
           } else {
-            const { product } = await api('/api/products', { method: 'POST', body: JSON.stringify({ category: cat, sku, part, name, carton }) });
+            const { product } = await api('/api/products', { method: 'POST', body: JSON.stringify({ category: cat, lot, sku, part, name, carton }) });
             catalog.unshift(product);
             showToast('Product saved to database', 'success');
           }
           closeModal('product-modal');
+          syncLotUI();
           renderCatalogStats();
           renderSearchTable();
+          if (currentUser && currentUser.role === 'admin') renderLotsTable();
           if (rawTransferRows.length > 0) processTransferRows();
         } catch (err) { showToast(err.message, 'error'); }
       });
@@ -1875,7 +2111,8 @@
 
       document.getElementById('cat-upload-append-btn').addEventListener('click', () => {
         if (pendingCatUpload && pendingCatUpload.data) {
-          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'append');
+          const targetLot = document.getElementById('cat-upload-lot-select').value || '34';
+          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'append', targetLot);
         }
         pendingCatUpload = null;
         closeModal('cat-upload-modal');
@@ -1883,7 +2120,8 @@
 
       document.getElementById('cat-upload-replace-btn').addEventListener('click', () => {
         if (pendingCatUpload && pendingCatUpload.data) {
-          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'replace');
+          const targetLot = document.getElementById('cat-upload-lot-select').value || '34';
+          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'replace', targetLot);
         }
         pendingCatUpload = null;
         closeModal('cat-upload-modal');
@@ -1899,7 +2137,8 @@
             const arr = JSON.parse(ev.target.result);
             const forcedCat = document.getElementById('import-cat-select').value;
             const mode = document.getElementById('import-mode-select').value;
-            importJsonArrayIntoCategory(arr, forcedCat, mode);
+            const targetLot = document.getElementById('import-lot-select').value || '34';
+            importJsonArrayIntoCategory(arr, forcedCat, mode, targetLot);
           } catch (err) {
             showToast('Invalid JSON file format', 'error');
           }
@@ -1923,6 +2162,51 @@
         try {
           await loadBootstrapData();
           showToast('Synced latest data from database', 'success');
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      // Lot filters & Add/Edit Lot form
+      document.getElementById('search-lot-filter').addEventListener('change', e => {
+        selectedLot = e.target.value;
+        searchPage = 1;
+        renderCatalogStats();
+        renderSearchTable();
+      });
+      document.getElementById('transfer-lot-filter').addEventListener('change', e => {
+        transferLot = e.target.value;
+        if (rawTransferRows.length > 0) processTransferRows();
+      });
+      document.getElementById('cat-panel-lot-filter').addEventListener('change', e => {
+        catPanelLot = e.target.value;
+        renderCategoriesTable();
+      });
+      document.getElementById('open-add-lot-btn').addEventListener('click', () => {
+        document.getElementById('lot-modal-title').textContent = 'Add Lot';
+        document.getElementById('edit-lot-original').value = '';
+        document.getElementById('lot-code-input').value = '';
+        document.getElementById('lot-note-input').value = '';
+        openModal('lot-modal');
+      });
+      document.getElementById('lot-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const orig = document.getElementById('edit-lot-original').value;
+        const code = document.getElementById('lot-code-input').value.trim();
+        const note = document.getElementById('lot-note-input').value.trim();
+        if (!code) return;
+        try {
+          if (orig) {
+            await api(`/api/lots/${encodeURIComponent(orig)}`, { method: 'PUT', body: JSON.stringify({ code, note }) });
+            if (selectedLot === orig) selectedLot = code;
+            if (transferLot === orig) transferLot = code;
+            if (catPanelLot === orig) catPanelLot = code;
+            showToast(`Lot ${code} updated`, 'success');
+          } else {
+            await api('/api/lots', { method: 'POST', body: JSON.stringify({ code, note }) });
+            showToast(`Lot ${code} created`, 'success');
+          }
+          closeModal('lot-modal');
+          await loadBootstrapData();
+          if (rawTransferRows.length > 0) processTransferRows();
         } catch (err) { showToast(err.message, 'error'); }
       });
 

@@ -6,6 +6,16 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS lots (
+  code TEXT PRIMARY KEY,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO lots (code, note)
+VALUES ('34', 'Default existing lot')
+ON CONFLICT (code) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS categories (
   name TEXT PRIMARY KEY,
   color TEXT NOT NULL DEFAULT 'slate',
@@ -17,6 +27,7 @@ CREATE TABLE IF NOT EXISTS categories (
 CREATE TABLE IF NOT EXISTS products (
   id TEXT PRIMARY KEY,
   category TEXT NOT NULL REFERENCES categories(name) ON UPDATE CASCADE ON DELETE CASCADE,
+  lot TEXT NOT NULL DEFAULT '34',
   sku TEXT NOT NULL DEFAULT '',
   part TEXT NOT NULL DEFAULT '',
   name TEXT NOT NULL,
@@ -25,6 +36,7 @@ CREATE TABLE IF NOT EXISTS products (
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_products_lot ON products(lot);
 CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);
 CREATE INDEX IF NOT EXISTS idx_products_part ON products(part);
 CREATE INDEX IF NOT EXISTS idx_products_carton ON products(carton);

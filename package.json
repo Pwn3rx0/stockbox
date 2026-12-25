@@ -1,0 +1,9 @@
+{
+  "name": "stockbox-warehouse-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StockBox Warehouse Carton Lookup & Stock Transfer PDF Portal (Vercel + PostgreSQL)",
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

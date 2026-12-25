@@ -1,0 +1,1954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockBox — Warehouse Carton & Transfer Portal</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+    /* Print Preview Sheet styling */
+    .a4-sheet {
+      width: 100%;
+      max-width: 794px;
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      border: 1px solid #e2e8f0;
+    }
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-area, #print-area * { visibility: visible !important; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden fade-in">
+      <div class="bg-slate-900 px-6 py-7 text-white relative">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-indigo-500 flex items-center justify-center shadow-lg">
+            <i data-lucide="package-search" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight">StockBox</h1>
+            <p class="text-xs text-slate-300">Warehouse Carton Lookup &amp; Transfer PDF</p>
+          </div>
+        </div>
+      </div>
+
+      <form id="login-form" class="p-6 space-y-4">
+        <div id="login-error" class="hidden rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700 flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span id="login-error-text">Invalid username or password.</span>
+        </div>
+
+        <div>
+          <label for="login-username" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Username</label>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="login-username" type="text" autocomplete="username" required
+              placeholder="Enter username"
+              class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+          </div>
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="login-password" type="password" autocomplete="current-password" required
+              placeholder="Enter password"
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+            <button type="button" id="toggle-pw-btn" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1" aria-label="Show password">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          Sign In
+        </button>
+
+
+      </form>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navbar -->
+    <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+            <i data-lucide="package-search" class="w-5 h-5"></i>
+          </div>
+          <div class="hidden sm:block leading-tight">
+            <div class="font-bold text-slate-900 text-base">StockBox</div>
+            <div class="text-[11px] text-slate-500">Carton &amp; Transfer Portal</div>
+          </div>
+        </div>
+
+        <!-- Desktop Nav -->
+        <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <button data-tab="search" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            Search Products
+          </button>
+          <button data-tab="transfer" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            Upload &amp; PDF
+          </button>
+          <button data-tab="admin" id="nav-admin-btn" class="nav-tab admin-only hidden px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="shield" class="w-4 h-4"></i>
+            Admin Panel
+          </button>
+        </nav>
+
+        <!-- Right User Controls -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-full pl-2.5 pr-1.5 py-1">
+            <span id="current-user-name" class="text-xs font-semibold text-slate-800 max-w-[100px] truncate">admin</span>
+            <span id="current-user-role" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">admin</span>
+          </div>
+          <button id="logout-btn" class="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="Sign Out" aria-label="Sign Out">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Nav -->
+      <div class="md:hidden border-t border-slate-100 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
+        <button data-tab="search" class="nav-tab flex-1 justify-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1 whitespace-nowrap">
+          <i data-lucide="search" class="w-3.5 h-3.5"></i> Search
+        </button>
+        <button data-tab="transfer" class="nav-tab flex-1 justify-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1 whitespace-nowrap">
+          <i data-lucide="file-up" class="w-3.5 h-3.5"></i> Upload &amp; PDF
+        </button>
+        <button data-tab="admin" class="nav-tab admin-only hidden flex-1 justify-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1 whitespace-nowrap">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i> Admin
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+
+      <!-- TAB 1: SEARCH PRODUCTS -->
+      <section id="tab-search" class="tab-panel space-y-4 fade-in">
+        <!-- KPI Summary Strip (Dynamic Categories) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="catalog-stats"></div>
+
+        <!-- Search Bar & Filters -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          <div class="flex flex-col sm:flex-row gap-3">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="search-input" type="text" placeholder="Search by SKU (e.g. SKU9227), part (e.g. HT03, 3HWPP), or product name..."
+                class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <button id="clear-search-btn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Clear search">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="search-sort" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="carton-asc">Sort: Carton Low → High</option>
+                <option value="carton-desc">Sort: Carton High → Low</option>
+                <option value="sku-asc">Sort: SKU A → Z</option>
+                <option value="name-asc">Sort: Name A → Z</option>
+              </select>
+              <button id="open-add-product-btn" class="admin-only hidden bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
+                <i data-lucide="plus" class="w-4 h-4"></i> Add Item
+              </button>
+            </div>
+          </div>
+
+          <!-- Category Filter Pills -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5" id="category-pills"></div>
+            <div id="search-result-count" class="text-xs font-medium text-slate-500">0 results</div>
+          </div>
+        </div>
+
+        <!-- Results Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="px-4 py-3 whitespace-nowrap">Category</th>
+                  <th class="px-4 py-3 whitespace-nowrap">SKU</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Part</th>
+                  <th class="px-4 py-3 min-w-[240px]">Product Name</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-center">Carton</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right admin-only hidden">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="search-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="search-empty" class="hidden py-12 px-4 text-center">
+            <i data-lucide="search-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+            <p class="text-sm font-semibold text-slate-700">No matching products found</p>
+            <p class="text-xs text-slate-500 mt-1">Try searching by another SKU, battery part code, or shorter keyword.</p>
+          </div>
+          <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-600">
+            <span id="page-info">Showing 0–0</span>
+            <div class="flex items-center gap-1.5">
+              <button id="prev-page-btn" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium">Prev</button>
+              <button id="next-page-btn" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium">Next</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: UPLOAD STOCK TRANSFER & GENERATE PDF -->
+      <section id="tab-transfer" class="tab-panel hidden space-y-5 fade-in">
+        <!-- Upload Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Upload Stock Transfer Sheet</h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Accepts Excel (<code>.xlsx</code>, <code>.xls</code>) or <code>.csv</code> formatted like <code>stock-transfer-2026-12-21_02-25.xlsx</code>.
+                Rule: Batteries with <strong>"Original"</strong> in name → Battery Original, otherwise → Battery Copy.
+              </p>
+            </div>
+            <button id="load-sample-btn" class="shrink-0 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              Load Sample File (8 items)
+            </button>
+          </div>
+
+          <div id="drop-zone" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-2xl p-7 text-center transition cursor-pointer">
+            <input id="transfer-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-800">Click to upload or drag &amp; drop your Stock Transfer file</p>
+            <p class="text-xs text-slate-500 mt-1">Columns detected automatically: Product / Name, SKU, Category, Stock Transfer (Qty)</p>
+            <p id="loaded-file-badge" class="hidden mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold"></p>
+          </div>
+        </div>
+
+        <!-- Prepared Transfer Output -->
+        <div id="transfer-results-wrap" class="hidden space-y-4">
+          <!-- Controls Bar -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div id="transfer-stats-strip" class="flex flex-wrap items-center gap-2 text-xs"></div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                <input id="part-match-toggle" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+                Match by part code if SKU missing
+              </label>
+              <button id="preview-pdf-btn" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="eye" class="w-4 h-4"></i> Portrait Preview
+              </button>
+              <button id="download-pdf-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i> Download Portrait PDF
+              </button>
+            </div>
+          </div>
+
+          <!-- Metadata row if present -->
+          <div id="transfer-meta-bar" class="hidden text-xs text-slate-600 bg-slate-100 rounded-xl px-4 py-2.5 flex flex-wrap gap-x-5 gap-y-1"></div>
+
+          <!-- Sorted Table grouped visually by Category -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                    <th class="px-4 py-3 whitespace-nowrap">SKU</th>
+                    <th class="px-4 py-3 min-w-[260px]">Name</th>
+                    <th class="px-4 py-3 whitespace-nowrap text-center">Stock Transfer</th>
+                    <th class="px-4 py-3 whitespace-nowrap text-center">Carton</th>
+                  </tr>
+                </thead>
+                <tbody id="transfer-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ADMIN PANEL -->
+      <section id="tab-admin" class="tab-panel hidden space-y-5 fade-in">
+        <!-- Category Management -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Category Management</h2>
+              <p class="text-xs text-slate-500">Add custom categories (e.g. Housing), edit keywords &amp; order, upload a JSON file per category, or clear/delete data.</p>
+            </div>
+            <button id="open-add-cat-btn" class="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+              <i data-lucide="folder-plus" class="w-4 h-4"></i> Add Category
+            </button>
+          </div>
+          <input id="cat-row-upload-input" type="file" accept=".json" class="hidden" />
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th class="px-4 py-2.5 w-20">Order</th>
+                  <th class="px-4 py-2.5">Category</th>
+                  <th class="px-4 py-2.5 hidden sm:table-cell">Match Keywords</th>
+                  <th class="px-4 py-2.5 text-center">Items</th>
+                  <th class="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="categories-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- User Management -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">User &amp; Role Management</h2>
+                <p class="text-xs text-slate-500">Add accounts, set passwords, and assign User or Admin role.</p>
+              </div>
+              <button id="open-add-user-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add User
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <th class="px-4 py-2.5">Username</th>
+                    <th class="px-4 py-2.5">Role</th>
+                    <th class="px-4 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="users-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Catalog Import / Maintenance -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Catalog Data Management</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Import JSON files like <code>battery-org.json</code>, <code>Battery-copy.json</code>, <code>fans_output.json</code>, or <code>keyboards_output.json</code> to add or update cartons.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Import Category</label>
+                <select id="import-cat-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Import Mode</label>
+                <select id="import-mode-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  <option value="append">Add / Append to category</option>
+                  <option value="replace">Replace existing items in category</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Select JSON File</label>
+                <input id="import-catalog-input" type="file" accept=".json" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+              <button id="export-catalog-btn" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i> Export Full Catalog JSON
+              </button>
+              <button id="reset-catalog-btn" class="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i> Refresh from Database
+              </button>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-600 border border-slate-200">
+              <div class="font-semibold text-slate-800 mb-1">Sorting Order in Generated PDF</div>
+              <p id="pdf-order-summary">Inside each category, rows are sorted by <strong>Carton Number</strong> ascending.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: ADD / EDIT PRODUCT -->
+  <div id="product-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="product-modal-title" class="text-base font-bold text-slate-900">Add Product</h3>
+        <button class="close-modal-btn text-slate-400 hover:text-slate-600" data-target="product-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="product-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="prod-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+          <select id="prod-cat" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">SKU</label>
+            <input id="prod-sku" type="text" placeholder="e.g. SKU9227" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Part Code</label>
+            <input id="prod-part" type="text" placeholder="e.g. 3HWPP" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Product Name</label>
+          <input id="prod-name" type="text" required placeholder="Full product description" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Carton Number</label>
+          <input id="prod-carton" type="number" placeholder="e.g. 12" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal-btn px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700" data-target="product-modal">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT USER -->
+  <div id="user-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="user-modal-title" class="text-base font-bold text-slate-900">Add User</h3>
+        <button class="close-modal-btn text-slate-400 hover:text-slate-600" data-target="user-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="user-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="edit-user-original" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+          <input id="user-username" type="text" required placeholder="e.g. ahmed" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="user-password" type="password" required placeholder="Set password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Role</label>
+          <select id="user-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="user">User (Search + Upload &amp; PDF)</option>
+            <option value="admin">Admin (Full Access)</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal-btn px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700" data-target="user-modal">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Save User</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT CATEGORY -->
+  <div id="category-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="category-modal-title" class="text-base font-bold text-slate-900">Add Category</h3>
+        <button class="close-modal-btn text-slate-400 hover:text-slate-600" data-target="category-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="category-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="edit-cat-original" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Category Name</label>
+          <input id="cat-name-input" type="text" required placeholder="e.g. Housing, Screen, Hinge, Cable" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Auto-Match Keywords (comma-separated)</label>
+          <input id="cat-keywords-input" type="text" placeholder="e.g. housing, back cover, palmrest, bezel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <p class="text-[11px] text-slate-400 mt-1">Used when classifying rows from an uploaded Stock Transfer Excel/CSV file.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Color Theme</label>
+          <select id="cat-color-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="emerald">Emerald (Green)</option>
+            <option value="amber">Amber (Orange)</option>
+            <option value="sky">Sky (Blue)</option>
+            <option value="violet">Violet (Purple)</option>
+            <option value="rose">Rose (Red/Pink)</option>
+            <option value="teal">Teal</option>
+            <option value="indigo">Indigo</option>
+            <option value="slate">Slate (Gray)</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal-btn px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700" data-target="category-modal">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Save Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM CATEGORY JSON UPLOAD MODE -->
+  <div id="cat-upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4 fade-in">
+      <div>
+        <h3 class="text-base font-bold text-slate-900">Upload JSON for Category</h3>
+        <p class="text-xs text-slate-600 mt-1" id="cat-upload-desc">Choose how to import items.</p>
+      </div>
+      <div class="flex flex-col gap-2">
+        <button type="button" id="cat-upload-append-btn" class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Add / Append to existing items</button>
+        <button type="button" id="cat-upload-replace-btn" class="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold">Replace all items in this category</button>
+        <button type="button" class="close-modal-btn w-full px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600" data-target="cat-upload-modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM DELETE -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4 fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900" id="confirm-title">Confirm Action</h3>
+          <p class="text-xs text-slate-600 mt-1" id="confirm-message">Are you sure?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="close-modal-btn px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700" data-target="confirm-modal">Cancel</button>
+        <button type="button" id="confirm-ok-btn" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PORTRAIT PDF PREVIEW -->
+  <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex flex-col p-3 sm:p-5">
+    <div class="max-w-4xl w-full mx-auto bg-slate-100 rounded-2xl shadow-2xl flex flex-col max-h-full overflow-hidden">
+      <div class="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-text" class="w-4 h-4 text-indigo-600"></i>
+          <span class="text-sm font-bold text-slate-900">A4 Portrait Preview</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="modal-print-btn" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print
+          </button>
+          <button id="modal-download-pdf-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
+          </button>
+          <button class="close-modal-btn p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" data-target="preview-modal">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6 flex justify-center">
+        <div id="print-area" class="a4-sheet p-6 sm:p-8 text-slate-900"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Embedded Real Warehouse Data
+    const DEFAULT_CATALOG = [];
+    const SAMPLE_TRANSFER = [{"Product":"Hp Probook 450 G4 450 G5 RR03XL Original [Battery]","Lot Number":"32/7907","SKU":"SKU0511","Category":"Battery -- Probook","Brand":"Hp","From Business Location":"Ibn Sender Storage (4)","Stock Transfer":2,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/14/2026 12:41 PM"},{"Product":"Dell Latitude 5400 5500 Precision 3540 3550 Inspiron 7590 4GVMP 68WH Original [Battery]","Lot Number":"34","SKU":"SKU7968","Category":"Battery -- Laitutde","Brand":"Dell","From Business Location":"Ibn Sender Storage (5)","Stock Transfer":2,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/14/2026 02:02 PM"},{"Product":"Hp Pavilion Gaming 15-DK PG03XL L48495-005 52.5Wh Original [Battery]","Lot Number":"34","SKU":"SKU8471","Category":"Battery","Brand":"Hp","From Business Location":"Ibn Sender Storage (13)","Stock Transfer":3,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/14/2026 02:02 PM"},{"Product":"Asus VivoBook E410 E410MA C31N1912 B31N1912 42Wh Original [Battery]","Lot Number":"34","SKU":"SKU9781","Category":"Battery","Brand":"Asus","From Business Location":"Ibn Sender Storage (12)","Stock Transfer":3,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/17/2026 09:56 PM"},{"Product":"Lenovo Legion S7 Slim S7 15ACH6 ​ThinkBook 16p Gen 2 L20L4PD3 71WH Original [Battery]","Lot Number":"33/8680","SKU":"SKU10141","Category":"Battery -- Legion","Brand":"Lenovo","From Business Location":"Ibn Sender Storage (3)","Stock Transfer":1,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/14/2026 12:41 PM"},{"Product":"Acer Predator Helios 300 PH315-55-770K AP21A8T Original [Battery]","Lot Number":"34","SKU":"SKU13350","Category":"Battery","Brand":"Acer","From Business Location":"Ibn Sender Storage (2)","Stock Transfer":1,"To Business Location":"EL Bustan Mall Branch (0)","Date":"12/14/2026 12:41 PM"},{"Product":"Lenovo ThinkPad E14 E15 2nd Gen 2 L19D3PD5 45Wh Replacement [Battery]","Lot Number":"34","SKU":"SKU16086","Category":"Battery","Brand":"Lenovo","From Business Location":"Ibn Sender Storage (9)","Stock Transfer":3,"To Business Location":"EL Bustan Mall Branch (1)","Date":"12/14/2026 12:41 PM"},{"Product":"Apple MacBook Air M1 2020 A2389 For A2337 Original [Battery]","Lot Number":"34","SKU":"SKU10857","Category":"Battery","Brand":"Apple","From Business Location":"Ibn Sender Storage (2)","Stock Transfer":1,"To Business Location":"EL Bustan Mall Branch (2)","Date":"12/17/2026 05:26 PM"}];
+
+    const STORAGE_KEYS = {
+      USERS: 'stockbox_users_v1',
+      CATALOG: 'stockbox_catalog_v1',
+      CATEGORIES: 'stockbox_categories_v1',
+      SESSION: 'stockbox_session_v1'
+    };
+
+    const COLOR_PALETTES = {
+      emerald: { badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', headerBg: 'bg-emerald-50 text-emerald-900 border-emerald-200', cardBorder: 'border-emerald-200', cardText: 'text-emerald-700', cardVal: 'text-emerald-800', pdfColor: [5, 150, 105] },
+      amber:   { badge: 'bg-amber-100 text-amber-800 border-amber-200',       headerBg: 'bg-amber-50 text-amber-900 border-amber-200',       cardBorder: 'border-amber-200',   cardText: 'text-amber-700',   cardVal: 'text-amber-800',   pdfColor: [217, 119, 6] },
+      sky:     { badge: 'bg-sky-100 text-sky-800 border-sky-200',             headerBg: 'bg-sky-50 text-sky-900 border-sky-200',             cardBorder: 'border-sky-200',     cardText: 'text-sky-700',     cardVal: 'text-sky-800',     pdfColor: [2, 132, 199] },
+      violet:  { badge: 'bg-violet-100 text-violet-800 border-violet-200',    headerBg: 'bg-violet-50 text-violet-900 border-violet-200',    cardBorder: 'border-violet-200',  cardText: 'text-violet-700',  cardVal: 'text-violet-800',  pdfColor: [124, 58, 237] },
+      rose:    { badge: 'bg-rose-100 text-rose-800 border-rose-200',          headerBg: 'bg-rose-50 text-rose-900 border-rose-200',          cardBorder: 'border-rose-200',    cardText: 'text-rose-700',    cardVal: 'text-rose-800',    pdfColor: [225, 29, 72] },
+      teal:    { badge: 'bg-teal-100 text-teal-800 border-teal-200',          headerBg: 'bg-teal-50 text-teal-900 border-teal-200',          cardBorder: 'border-teal-200',    cardText: 'text-teal-700',    cardVal: 'text-teal-800',    pdfColor: [13, 148, 136] },
+      indigo:  { badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',    headerBg: 'bg-indigo-50 text-indigo-900 border-indigo-200',    cardBorder: 'border-indigo-200',  cardText: 'text-indigo-700',  cardVal: 'text-indigo-800',  pdfColor: [79, 70, 229] },
+      slate:   { badge: 'bg-slate-100 text-slate-700 border-slate-200',       headerBg: 'bg-slate-100 text-slate-900 border-slate-300',      cardBorder: 'border-slate-200',   cardText: 'text-slate-600',   cardVal: 'text-slate-800',   pdfColor: [71, 85, 105] }
+    };
+
+    const DEFAULT_CATEGORIES = [
+      { name: 'Battery Original', color: 'emerald', keywords: ['battery original', 'original battery'] },
+      { name: 'Battery Copy',     color: 'amber',   keywords: ['battery', 'replacement battery'] },
+      { name: 'Fan',              color: 'sky',     keywords: ['fan', '[fan]'] },
+      { name: 'Keyboard',         color: 'violet',  keywords: ['keyboard', '[keyboard]'] },
+      { name: 'Other',            color: 'slate',   keywords: [] }
+    ];
+
+    function getCatStyle(catName) {
+      const found = categories.find(c => c.name === catName);
+      const colorKey = (found && COLOR_PALETTES[found.color]) ? found.color : 'slate';
+      return COLOR_PALETTES[colorKey];
+    }
+
+    function getCategoryNames() {
+      return categories.map(c => c.name);
+    }
+
+    const DEFAULT_USERS = [];
+
+    // Safe localStorage helpers
+    function lsGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function lsSet(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    // Real Backend API Helper (Vercel Serverless + PostgreSQL)
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options
+      });
+      const isJson = (res.headers.get('content-type') || '').includes('application/json');
+      const data = isJson ? await res.json() : await res.text();
+      if (!res.ok) {
+        const msg = (data && data.error) ? data.error : `Request failed (${res.status})`;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    async function loadBootstrapData() {
+      const data = await api('/api/bootstrap');
+      currentUser = data.user;
+      categories = data.categories;
+      catalog = data.catalog;
+      users = data.users || [];
+      applyAuthView();
+    }
+
+    // App State
+    let users = [];
+    let catalog = [];
+    let categories = [];
+    let currentUser = null;
+    let pendingCatUpload = null;
+    let activeTab = 'search';
+    let selectedCat = 'ALL';
+    let searchPage = 1;
+    const PAGE_SIZE = 30;
+    let rawTransferRows = [];
+    let processedTransferRows = [];
+    let loadedFileName = '';
+    let pendingConfirmFn = null;
+
+    // Utilities
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 fade-in ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3200);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(`Copied: ${text}`, 'success')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied: ${text}`, 'success');
+      } catch (e) {
+        showToast('Could not copy text', 'error');
+      }
+      ta.remove();
+    }
+
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      pendingConfirmFn = onOk;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    // AUTH
+    function applyAuthView() {
+      const loginView = document.getElementById('login-view');
+      const appView = document.getElementById('app-view');
+      if (!currentUser) {
+        loginView.classList.remove('hidden');
+        appView.classList.add('hidden');
+      } else {
+        loginView.classList.add('hidden');
+        appView.classList.remove('hidden');
+        document.getElementById('current-user-name').textContent = currentUser.username;
+        const roleBadge = document.getElementById('current-user-role');
+        roleBadge.textContent = currentUser.role;
+        roleBadge.className = currentUser.role === 'admin'
+          ? 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700'
+          : 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+
+        document.querySelectorAll('.admin-only').forEach(el => {
+          if (currentUser.role === 'admin') {
+            el.classList.remove('hidden');
+          } else {
+            el.classList.add('hidden');
+          }
+        });
+
+        if (activeTab === 'admin' && currentUser.role !== 'admin') {
+          activeTab = 'search';
+        }
+        switchTab(activeTab);
+        renderCatalogStats();
+        renderSearchTable();
+        if (currentUser.role === 'admin') { renderCategoriesTable(); renderUsersTable(); }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function switchTab(tab) {
+      if (tab === 'admin' && (!currentUser || currentUser.role !== 'admin')) {
+        showToast('Admin access required', 'error');
+        return;
+      }
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const activePanel = document.getElementById(`tab-${tab}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        if (isActive) {
+          btn.classList.add('bg-white', 'text-indigo-700', 'shadow-xs', 'font-semibold');
+          btn.classList.remove('text-slate-600', 'hover:text-slate-900');
+        } else {
+          btn.classList.remove('bg-white', 'text-indigo-700', 'shadow-xs', 'font-semibold');
+          btn.classList.add('text-slate-600', 'hover:text-slate-900');
+        }
+      });
+      if (tab === 'admin') { renderCategoriesTable(); renderUsersTable(); }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // DYNAMIC CATEGORY UI SYNC
+    function syncCategoryUI() {
+      // 1. Search filter pills
+      const pillsWrap = document.getElementById('category-pills');
+      if (pillsWrap) {
+        if (selectedCat !== 'ALL' && !categories.some(c => c.name === selectedCat)) selectedCat = 'ALL';
+        const allCats = ['ALL', ...categories.map(c => c.name)];
+        pillsWrap.innerHTML = allCats.map(name => {
+          const isActive = name === selectedCat;
+          const label = name === 'ALL' ? 'All' : name;
+          const cls = isActive
+            ? 'cat-pill px-3 py-1 rounded-full text-xs font-semibold transition bg-slate-900 text-white'
+            : 'cat-pill px-3 py-1 rounded-full text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+          return `<button type="button" data-cat="${escapeHtml(name)}" class="${cls}">${escapeHtml(label)}</button>`;
+        }).join('');
+        pillsWrap.querySelectorAll('.cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedCat = btn.dataset.cat;
+            searchPage = 1;
+            renderSearchTable();
+          });
+        });
+      }
+
+      // 2. Product modal dropdown
+      const prodSel = document.getElementById('prod-cat');
+      if (prodSel) {
+        const prev = prodSel.value;
+        prodSel.innerHTML = categories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+        if (categories.some(c => c.name === prev)) prodSel.value = prev;
+      }
+
+      // 3. Admin import dropdown
+      const impSel = document.getElementById('import-cat-select');
+      if (impSel) {
+        const prev = impSel.value;
+        impSel.innerHTML = `<option value="AUTO">Auto-detect from name</option>` +
+          categories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+        if (prev === 'AUTO' || categories.some(c => c.name === prev)) impSel.value = prev;
+      }
+
+      // 4. PDF sort order text
+      const orderSummary = document.getElementById('pdf-order-summary');
+      if (orderSummary) {
+        orderSummary.innerHTML = `${categories.map((c, i) => `${i + 1}. ${escapeHtml(c.name)}`).join(' → ')}. Inside each category, rows are sorted by <strong>Carton Number</strong> ascending.`;
+      }
+    }
+
+    // CATALOG SEARCH & STATS
+    function renderCatalogStats() {
+      syncCategoryUI();
+      const wrap = document.getElementById('catalog-stats');
+      if (!wrap) return;
+      const counts = {};
+      catalog.forEach(item => {
+        counts[item.category] = (counts[item.category] || 0) + 1;
+      });
+      const cards = [
+        `<div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+           <div class="text-xs font-medium text-slate-500">Total Items</div>
+           <div class="text-xl font-bold text-slate-900 mt-0.5">${catalog.length}</div>
+         </div>`
+      ];
+      categories.forEach(c => {
+        const st = getCatStyle(c.name);
+        const cnt = counts[c.name] || 0;
+        if (c.name === 'Other' && cnt === 0) return;
+        cards.push(
+          `<div class="bg-white rounded-xl border ${st.cardBorder} p-3.5 shadow-xs">
+             <div class="text-xs font-medium ${st.cardText} truncate" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
+             <div class="text-xl font-bold ${st.cardVal} mt-0.5">${cnt}</div>
+           </div>`
+        );
+      });
+      wrap.innerHTML = cards.join('');
+    }
+
+    function updateCatPills() {
+      syncCategoryUI();
+    }
+
+    function getFilteredCatalog() {
+      const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
+      const sortMode = document.getElementById('search-sort').value;
+      const clearBtn = document.getElementById('clear-search-btn');
+      if (q) clearBtn.classList.remove('hidden'); else clearBtn.classList.add('hidden');
+
+      let items = catalog.filter(item => {
+        if (selectedCat !== 'ALL' && item.category !== selectedCat) return false;
+        if (!q) return true;
+        return (item.sku || '').toLowerCase().includes(q)
+          || (item.part || '').toLowerCase().includes(q)
+          || (item.name || '').toLowerCase().includes(q)
+          || String(item.carton ?? '').toLowerCase() === q;
+      });
+
+      items.sort((a, b) => {
+        const ca = (a.carton === null || a.carton === undefined || a.carton === '') ? 999999 : Number(a.carton);
+        const cb = (b.carton === null || b.carton === undefined || b.carton === '') ? 999999 : Number(b.carton);
+        if (sortMode === 'carton-asc') return ca - cb;
+        if (sortMode === 'carton-desc') return cb - ca;
+        if (sortMode === 'sku-asc') return (a.sku || 'ZZZ').localeCompare(b.sku || 'ZZZ');
+        return (a.name || '').localeCompare(b.name || '');
+      });
+      return items;
+    }
+
+    function renderSearchTable() {
+      updateCatPills();
+      const items = getFilteredCatalog();
+      const total = items.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (searchPage > totalPages) searchPage = totalPages;
+      const start = (searchPage - 1) * PAGE_SIZE;
+      const slice = items.slice(start, start + PAGE_SIZE);
+
+      document.getElementById('search-result-count').textContent = `${total} result${total === 1 ? '' : 's'}`;
+      document.getElementById('page-info').textContent = total === 0 ? 'Showing 0–0 of 0' : `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total} (Page ${searchPage}/${totalPages})`;
+      document.getElementById('prev-page-btn').disabled = searchPage <= 1;
+      document.getElementById('next-page-btn').disabled = searchPage >= totalPages;
+
+      const tbody = document.getElementById('search-tbody');
+      const empty = document.getElementById('search-empty');
+      if (slice.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      const isAdmin = currentUser && currentUser.role === 'admin';
+
+      tbody.innerHTML = slice.map(item => {
+        const st = getCatStyle(item.category);
+        const cartonDisplay = (item.carton !== null && item.carton !== undefined && item.carton !== '')
+          ? `<button type="button" class="copy-val-btn inline-flex items-center justify-center min-w-[48px] px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs hover:bg-indigo-600 transition" data-copy="${escapeHtml(item.carton)}" title="Click to copy carton">#${escapeHtml(item.carton)}</button>`
+          : `<span class="text-xs text-slate-400 font-medium">—</span>`;
+        const skuDisplay = item.sku
+          ? `<button type="button" class="copy-val-btn font-mono text-xs font-semibold text-indigo-700 hover:underline" data-copy="${escapeHtml(item.sku)}">${escapeHtml(item.sku)}</button>`
+          : `<span class="text-xs text-slate-400">—</span>`;
+        const partDisplay = item.part
+          ? `<span class="font-mono text-xs font-medium text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(item.part)}</span>`
+          : `<span class="text-xs text-slate-400">—</span>`;
+        const actionsTd = isAdmin
+          ? `<td class="px-4 py-3 text-right whitespace-nowrap">
+               <button type="button" class="edit-prod-btn p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition" data-id="${escapeHtml(item.id)}" title="Edit"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+               <button type="button" class="del-prod-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" data-id="${escapeHtml(item.id)}" title="Delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+             </td>`
+          : '';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold ${st.badge}">${escapeHtml(item.category)}</span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">${skuDisplay}</td>
+            <td class="px-4 py-3 whitespace-nowrap">${partDisplay}</td>
+            <td class="px-4 py-3 text-slate-800 font-medium">${escapeHtml(item.name)}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">${cartonDisplay}</td>
+            ${actionsTd}
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.copy-val-btn').forEach(btn => {
+        btn.addEventListener('click', () => copyText(btn.dataset.copy));
+      });
+      tbody.querySelectorAll('.edit-prod-btn').forEach(btn => {
+        btn.addEventListener('click', () => openEditProductModal(btn.dataset.id));
+      });
+      tbody.querySelectorAll('.del-prod-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = catalog.find(x => x.id === btn.dataset.id);
+          if (!item) return;
+          openConfirm('Delete Product', `Remove "${item.name}" from the database?`, async () => {
+            try {
+              await api(`/api/products/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+              catalog = catalog.filter(x => x.id !== item.id);
+              renderCatalogStats();
+              renderSearchTable();
+              showToast('Product removed', 'success');
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // STOCK TRANSFER CLASSIFICATION & MATCHING
+    function classifyTransferRow(name, rawCategory) {
+      const n = (name || '').toLowerCase();
+      const c = (rawCategory || '').toLowerCase();
+      const combined = n + ' ' + c;
+
+      // 1. Check custom categories (excluding built-in battery/fan/keyboard/other) by name or keywords first
+      for (const cat of categories) {
+        if (['Battery Original', 'Battery Copy', 'Fan', 'Keyboard', 'Other'].includes(cat.name)) continue;
+        const cname = cat.name.toLowerCase();
+        if (c.includes(cname) || n.includes(`[${cname}]`) || combined.includes(cname)) {
+          return cat.name;
+        }
+        if (Array.isArray(cat.keywords)) {
+          for (const kw of cat.keywords) {
+            const k = kw.trim().toLowerCase();
+            if (k && combined.includes(k)) return cat.name;
+          }
+        }
+      }
+
+      // 2. Built-in Keyboard / Fan / Battery (Original vs Copy rule)
+      if (categories.some(x => x.name === 'Keyboard') && (c.includes('keyboard') || n.includes('[keyboard]') || (n.includes('keyboard') && !n.includes('battery')))) {
+        return 'Keyboard';
+      }
+      if (categories.some(x => x.name === 'Fan') && (c.includes('fan') || n.includes('[fan]') || (/\bfan\b/.test(n) && !n.includes('battery')))) {
+        return 'Fan';
+      }
+      if (c.includes('battery') || n.includes('[battery]') || n.includes('battery')) {
+        if ((n.includes('original') || n.includes('orginal')) && categories.some(x => x.name === 'Battery Original')) {
+          return 'Battery Original';
+        }
+        if (categories.some(x => x.name === 'Battery Copy')) {
+          return 'Battery Copy';
+        }
+      }
+      return categories.some(x => x.name === 'Other') ? 'Other' : (categories[categories.length - 1]?.name || 'Other');
+    }
+
+    function normalizeKey(s) {
+      return String(s || '').trim().toUpperCase();
+    }
+
+    function findCartonsForRow(row, usePartFallback) {
+      const skuNorm = normalizeKey(row.sku);
+      const nameUpper = normalizeKey(row.name);
+      const targetCat = row.category;
+
+      // 1. Exact SKU match
+      if (skuNorm) {
+        let exact = catalog.filter(item => normalizeKey(item.sku) === skuNorm && item.carton !== null && item.carton !== undefined && item.carton !== '');
+        if (exact.length > 0) {
+          const cartons = [...new Set(exact.map(x => Number(x.carton)).filter(n => !isNaN(n)))].sort((a, b) => a - b);
+          if (cartons.length > 0) return { cartons, matchType: 'SKU' };
+        }
+      }
+
+      // 2. Fallback: Match by battery part code appearing inside product name
+      if (usePartFallback && (targetCat === 'Battery Original' || targetCat === 'Battery Copy')) {
+        const matchedCartons = new Set();
+        const partCandidates = catalog.filter(item =>
+          (item.category === 'Battery Original' || item.category === 'Battery Copy') &&
+          item.part && item.carton !== null && item.carton !== undefined && item.carton !== ''
+        );
+
+        // Sort longest part codes first for stronger specificity
+        partCandidates.forEach(item => {
+          const rawPart = String(item.part).replace(/\[.*?\]|\{.*?\}/g, '').replace(/[\u4e00-\u9fff]/g, '').trim().toUpperCase();
+          if (rawPart.length < 4) return;
+          // Match exact token or with optional trailing XL (e.g. RR03 matches RR03XL)
+          const escaped = rawPart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp(`(^|[^A-Z0-9])${escaped}(XL)?([^A-Z0-9]|$)`);
+          if (re.test(nameUpper)) {
+            const num = Number(item.carton);
+            if (!isNaN(num)) matchedCartons.add(num);
+          }
+        });
+
+        if (matchedCartons.size > 0) {
+          return { cartons: [...matchedCartons].sort((a, b) => a - b), matchType: 'Part' };
+        }
+      }
+
+      return { cartons: [], matchType: 'None' };
+    }
+
+    function pickField(obj, keys) {
+      const entries = Object.entries(obj);
+      for (const wanted of keys) {
+        const found = entries.find(([k]) => k.trim().toLowerCase() === wanted.toLowerCase());
+        if (found && found[1] !== undefined && found[1] !== null && String(found[1]).trim() !== '') {
+          return found[1];
+        }
+      }
+      for (const wanted of keys) {
+        const found = entries.find(([k]) => k.trim().toLowerCase().includes(wanted.toLowerCase()));
+        if (found && found[1] !== undefined && found[1] !== null && String(found[1]).trim() !== '') {
+          return found[1];
+        }
+      }
+      return '';
+    }
+
+    function processTransferRows() {
+      const usePart = document.getElementById('part-match-toggle').checked;
+      processedTransferRows = rawTransferRows.map(raw => {
+        const name = String(pickField(raw, ['Product', 'Product Name', 'Name', 'Item']) || '').trim();
+        const sku = String(pickField(raw, ['SKU', 'Item Code', 'Code']) || '').trim();
+        const rawCat = String(pickField(raw, ['Category', 'Cat']) || '').trim();
+        const qtyRaw = pickField(raw, ['Stock Transfer', 'Transfer', 'Qty', 'Quantity']);
+        const qty = qtyRaw !== '' ? qtyRaw : 0;
+        const fromLoc = String(pickField(raw, ['From Business Location', 'From']) || '').trim();
+        const toLoc = String(pickField(raw, ['To Business Location', 'To']) || '').trim();
+        const date = String(pickField(raw, ['Date']) || '').trim();
+
+        const category = classifyTransferRow(name, rawCat);
+        const match = findCartonsForRow({ sku, name, category }, usePart);
+        const sortCarton = match.cartons.length > 0 ? match.cartons[0] : 999999;
+
+        return {
+          sku,
+          name,
+          rawCat,
+          category,
+          qty,
+          cartons: match.cartons,
+          cartonText: match.cartons.length > 0 ? match.cartons.join(', ') : '—',
+          matchType: match.matchType,
+          sortCarton,
+          fromLoc,
+          toLoc,
+          date
+        };
+      }).filter(r => r.sku || r.name);
+
+      // Sort by category order, then by carton number numerically, then by SKU
+      processedTransferRows.sort((a, b) => {
+        const order = getCategoryNames();
+        const ia = order.indexOf(a.category) === -1 ? 999 : order.indexOf(a.category);
+        const ib = order.indexOf(b.category) === -1 ? 999 : order.indexOf(b.category);
+        if (ia !== ib) return ia - ib;
+        if (a.sortCarton !== b.sortCarton) return a.sortCarton - b.sortCarton;
+        return (a.sku || '').localeCompare(b.sku || '');
+      });
+
+      renderTransferResults();
+    }
+
+    function renderTransferResults() {
+      const wrap = document.getElementById('transfer-results-wrap');
+      if (processedTransferRows.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+
+      const stats = {};
+      let missCount = 0;
+      processedTransferRows.forEach(r => {
+        stats[r.category] = (stats[r.category] || 0) + 1;
+        if (r.cartons.length === 0) missCount++;
+      });
+      const strip = document.getElementById('transfer-stats-strip');
+      if (strip) {
+        let badges = `<span class="px-2.5 py-1 rounded-full bg-slate-100 font-bold text-slate-800">${processedTransferRows.length} items</span>`;
+        getCategoryNames().forEach(cn => {
+          if (!stats[cn]) return;
+          const st = getCatStyle(cn);
+          badges += `<span class="px-2.5 py-1 rounded-full border font-semibold ${st.badge}">${stats[cn]} ${escapeHtml(cn)}</span>`;
+        });
+        badges += `<span class="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 font-semibold text-rose-700">${missCount} No Carton</span>`;
+        strip.innerHTML = badges;
+      }
+
+      const first = processedTransferRows[0];
+      const metaBar = document.getElementById('transfer-meta-bar');
+      if (first.fromLoc || first.toLoc) {
+        metaBar.classList.remove('hidden');
+        metaBar.innerHTML = `
+          ${first.fromLoc ? `<span><strong>From:</strong> ${escapeHtml(first.fromLoc.replace(/\s*\(\d+\)\s*$/, ''))}</span>` : ''}
+          ${first.toLoc ? `<span><strong>To:</strong> ${escapeHtml(first.toLoc.replace(/\s*\(\d+\)\s*$/, ''))}</span>` : ''}
+          ${loadedFileName ? `<span><strong>File:</strong> ${escapeHtml(loadedFileName)}</span>` : ''}
+        `;
+      } else {
+        metaBar.classList.add('hidden');
+      }
+
+      const tbody = document.getElementById('transfer-tbody');
+      let html = '';
+      for (const cat of getCategoryNames()) {
+        const group = processedTransferRows.filter(r => r.category === cat);
+        if (group.length === 0) continue;
+        const st = getCatStyle(cat);
+        html += `
+          <tr class="${st.headerBg} border-y">
+            <td colspan="4" class="px-4 py-2 text-xs font-extrabold uppercase tracking-wider">
+              ${escapeHtml(cat)} <span class="font-semibold opacity-75">(${group.length})</span>
+            </td>
+          </tr>
+        `;
+        for (const r of group) {
+          const matchBadge = r.matchType === 'Part'
+            ? `<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200" title="Matched by part code">Part</span>`
+            : (r.matchType === 'None' ? `<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">Not found</span>` : '');
+          html += `
+            <tr class="hover:bg-slate-50">
+              <td class="px-4 py-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.sku || '—')}</td>
+              <td class="px-4 py-3 text-slate-800 text-sm">${escapeHtml(r.name)}${matchBadge}</td>
+              <td class="px-4 py-3 text-center font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.qty)}</td>
+              <td class="px-4 py-3 text-center whitespace-nowrap">
+                ${r.cartons.length > 0
+                  ? `<span class="inline-flex px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs">${escapeHtml(r.cartonText)}</span>`
+                  : `<span class="text-xs text-rose-600 font-semibold">—</span>`}
+              </td>
+            </tr>
+          `;
+        }
+      }
+      tbody.innerHTML = html;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // Parse uploaded Excel/CSV file
+    function handleTransferFile(file) {
+      if (!file) return;
+      loadedFileName = file.name;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          if (!window.XLSX) {
+            showToast('Excel parser still loading, please retry', 'error');
+            return;
+          }
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const sheetName = wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          if (!json || json.length === 0) {
+            showToast('Uploaded file has no rows', 'error');
+            return;
+          }
+          rawTransferRows = json;
+          const badge = document.getElementById('loaded-file-badge');
+          badge.classList.remove('hidden');
+          badge.textContent = `Loaded: ${file.name} (${json.length} rows)`;
+          processTransferRows();
+          showToast(`Loaded ${json.length} products from ${file.name}`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Could not read file. Use .xlsx, .xls, or .csv.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Build Portrait A4 Preview HTML
+    function buildPreviewHtml() {
+      const today = new Date().toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+      const totalQty = processedTransferRows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+      let tablesHtml = '';
+
+      for (const cat of getCategoryNames()) {
+        const group = processedTransferRows.filter(r => r.category === cat);
+        if (group.length === 0) continue;
+        const st = getCatStyle(cat);
+        const rowsHtml = group.map(r => `
+          <tr class="border-b border-slate-200">
+            <td class="py-2 px-2 font-mono text-xs font-bold text-slate-900 whitespace-nowrap align-top">${escapeHtml(r.sku || '—')}</td>
+            <td class="py-2 px-2 text-xs text-slate-800 align-top leading-snug">${escapeHtml(r.name)}</td>
+            <td class="py-2 px-2 text-xs font-bold text-center text-slate-900 align-top">${escapeHtml(r.qty)}</td>
+            <td class="py-2 px-2 text-xs font-extrabold text-center text-slate-900 align-top whitespace-nowrap">${escapeHtml(r.cartonText)}</td>
+          </tr>
+        `).join('');
+
+        tablesHtml += `
+          <div class="mt-4">
+            <div class="px-2.5 py-1.5 text-xs font-extrabold uppercase tracking-wider border rounded-t-md ${st.headerBg}">
+              ${escapeHtml(cat)} — ${group.length} item${group.length === 1 ? '' : 's'}
+            </div>
+            <table class="w-full border-collapse border border-slate-300 border-t-0">
+              <thead>
+                <tr class="bg-slate-800 text-white text-[11px] font-bold uppercase">
+                  <th class="py-1.5 px-2 text-left w-[88px]">SKU</th>
+                  <th class="py-1.5 px-2 text-left">Name</th>
+                  <th class="py-1.5 px-2 text-center w-[76px]">Transfer</th>
+                  <th class="py-1.5 px-2 text-center w-[72px]">Carton</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="border-b-2 border-slate-900 pb-3 mb-3 flex items-end justify-between gap-4">
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900">Stock Transfer Picking List</h1>
+            <p class="text-xs text-slate-600 mt-0.5">Sorted by Category (Battery Original → Battery Copy → Fan → Keyboard) &amp; Carton Number</p>
+          </div>
+          <div class="text-right text-xs text-slate-600 shrink-0">
+            <div><strong>Date:</strong> ${escapeHtml(today)}</div>
+            <div><strong>Items:</strong> ${processedTransferRows.length} | <strong>Total Qty:</strong> ${totalQty}</div>
+          </div>
+        </div>
+        ${tablesHtml}
+      `;
+    }
+
+    // Generate Real Portrait A4 PDF using jsPDF + autoTable (large readable fonts!)
+    function downloadPortraitPDF() {
+      if (processedTransferRows.length === 0) {
+        showToast('Upload a stock transfer file first', 'error');
+        return;
+      }
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('PDF generator still loading, please retry', 'error');
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const pageW = doc.internal.pageSize.getWidth(); // 210mm
+      const marginX = 11;
+      const today = new Date().toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+      const totalQty = processedTransferRows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+
+      // Header Block
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageW, 24, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text('Stock Transfer Picking List', marginX, 11);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.text(`Date: ${today}   |   Lines: ${processedTransferRows.length}   |   Total Qty: ${totalQty}`, marginX, 18.5);
+
+      let cursorY = 30;
+
+      for (const cat of getCategoryNames()) {
+        const group = processedTransferRows.filter(r => r.category === cat);
+        if (group.length === 0) continue;
+        const st = getCatStyle(cat);
+        const [cr, cg, cb] = st.pdfColor;
+
+        // Avoid orphaned category banner at bottom of page
+        if (cursorY > 255) {
+          doc.addPage();
+          cursorY = 14;
+        }
+
+        // Category Banner
+        doc.setFillColor(cr, cg, cb);
+        doc.roundedRect(marginX, cursorY, pageW - marginX * 2, 8.5, 1.5, 1.5, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.text(`${cat.toUpperCase()}  (${group.length} item${group.length === 1 ? '' : 's'})`, marginX + 3, cursorY + 5.7);
+        cursorY += 10;
+
+        const bodyRows = group.map(r => [
+          r.sku || '—',
+          r.name + (r.matchType === 'Part' ? ' [Part Match]' : ''),
+          String(r.qty),
+          r.cartonText
+        ]);
+
+        doc.autoTable({
+          startY: cursorY,
+          margin: { left: marginX, right: marginX },
+          head: [['SKU', 'Name', 'Stock\nTransfer', 'Carton']],
+          body: bodyRows,
+          theme: 'grid',
+          styles: {
+            font: 'helvetica',
+            fontSize: 9.8,
+            cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
+            textColor: [15, 23, 42],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.25,
+            valign: 'middle',
+            overflow: 'linebreak'
+          },
+          headStyles: {
+            fillColor: [30, 41, 59],
+            textColor: [255, 255, 255],
+            fontSize: 9.8,
+            fontStyle: 'bold',
+            halign: 'left',
+            cellPadding: { top: 2.8, right: 2.5, bottom: 2.8, left: 2.5 }
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252]
+          },
+          columnStyles: {
+            0: { cellWidth: 27, fontStyle: 'bold' },
+            1: { cellWidth: 112 },
+            2: { cellWidth: 23, halign: 'center', fontStyle: 'bold' },
+            3: { cellWidth: 26, halign: 'center', fontStyle: 'bold', fontSize: 10.5 }
+          }
+        });
+
+        cursorY = doc.lastAutoTable.finalY + 7;
+      }
+
+      // Page footers
+      const totalPages = doc.internal.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 116, 139);
+        doc.text(`StockBox Warehouse Transfer  •  Portrait A4`, marginX, 291);
+        doc.text(`Page ${i} of ${totalPages}`, pageW - marginX, 291, { align: 'right' });
+      }
+
+      const outName = `stock-transfer-cartons-${new Date().toISOString().slice(0, 10)}.pdf`;
+      doc.save(outName);
+      showToast(`Downloaded ${outName}`, 'success');
+    }
+
+    // ADMIN: PRODUCT CRUD
+    function openAddProductModal() {
+      document.getElementById('product-modal-title').textContent = 'Add Product';
+      document.getElementById('prod-id').value = '';
+      syncCategoryUI();
+      document.getElementById('prod-cat').value = categories[0]?.name || 'Battery Original';
+      document.getElementById('prod-sku').value = '';
+      document.getElementById('prod-part').value = '';
+      document.getElementById('prod-name').value = '';
+      document.getElementById('prod-carton').value = '';
+      openModal('product-modal');
+    }
+
+    function openEditProductModal(id) {
+      const item = catalog.find(x => x.id === id);
+      if (!item) return;
+      document.getElementById('product-modal-title').textContent = 'Edit Product';
+      document.getElementById('prod-id').value = item.id;
+      document.getElementById('prod-cat').value = item.category;
+      document.getElementById('prod-sku').value = item.sku || '';
+      document.getElementById('prod-part').value = item.part || '';
+      document.getElementById('prod-name').value = item.name || '';
+      document.getElementById('prod-carton').value = item.carton ?? '';
+      openModal('product-modal');
+    }
+
+    // ADMIN: CATEGORY CRUD & PER-CATEGORY JSON IMPORT
+    async function importJsonArrayIntoCategory(arr, targetCat, mode) {
+      if (!Array.isArray(arr)) {
+        showToast('JSON file must be an array of products', 'error');
+        return;
+      }
+      const items = [];
+      arr.forEach(row => {
+        const name = String(row.product_name || row.name || row.Product || '').trim();
+        const sku = String(row.sku || row.SKU || '').trim();
+        const part = String(row.battery_part || row.part || '').trim();
+        const rawCarton = row.carton_number ?? row.carton ?? row.Carton ?? null;
+        const carton = (rawCarton === '' || rawCarton === undefined) ? null : rawCarton;
+        if (!name && !sku && !part) return;
+        const cat = targetCat === 'AUTO' ? classifyTransferRow(name, row.category || row.Category || '') : targetCat;
+        items.push({ category: cat, sku, part, name: name || (part ? `Part ${part}` : sku), carton });
+      });
+      try {
+        const res = await api('/api/categories/import', {
+          method: 'POST',
+          body: JSON.stringify({ items, targetCategory: targetCat, mode })
+        });
+        await loadBootstrapData();
+        if (rawTransferRows.length > 0) processTransferRows();
+        showToast(`${mode === 'replace' ? 'Replaced with' : 'Imported'} ${res.inserted} items in database`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function renderCategoriesTable() {
+      const tbody = document.getElementById('categories-tbody');
+      if (!tbody) return;
+      const counts = {};
+      catalog.forEach(item => { counts[item.category] = (counts[item.category] || 0) + 1; });
+
+      tbody.innerHTML = categories.map((c, idx) => {
+        const st = getCatStyle(c.name);
+        const cnt = counts[c.name] || 0;
+        const kwText = (c.keywords && c.keywords.length > 0) ? c.keywords.join(', ') : '—';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <div class="flex items-center gap-1">
+                <span class="text-xs font-bold text-slate-400 w-5">#${idx + 1}</span>
+                <button type="button" class="move-cat-up p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200 disabled:opacity-25" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Move up"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+                <button type="button" class="move-cat-down p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200 disabled:opacity-25" data-idx="${idx}" ${idx === categories.length - 1 ? 'disabled' : ''} title="Move down"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-md border text-xs font-bold ${st.badge}">${escapeHtml(c.name)}</span>
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-500 hidden sm:table-cell max-w-[220px] truncate" title="${escapeHtml(kwText)}">${escapeHtml(kwText)}</td>
+            <td class="px-4 py-3 text-center font-bold text-slate-800 whitespace-nowrap">${cnt}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button type="button" class="download-cat-json-btn px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold mr-1 disabled:opacity-30" data-name="${escapeHtml(c.name)}" ${cnt === 0 ? 'disabled' : ''} title="Download JSON for ${escapeHtml(c.name)}">
+                <i data-lucide="download" class="w-3.5 h-3.5 inline -mt-0.5 mr-0.5"></i>JSON
+              </button>
+              <button type="button" class="upload-cat-json-btn px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-semibold mr-1" data-name="${escapeHtml(c.name)}" title="Upload JSON for ${escapeHtml(c.name)}">
+                <i data-lucide="upload" class="w-3.5 h-3.5 inline -mt-0.5 mr-0.5"></i>JSON
+              </button>
+              <button type="button" class="clear-cat-data-btn p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-25" data-name="${escapeHtml(c.name)}" ${cnt === 0 ? 'disabled' : ''} title="Clear all items in category"><i data-lucide="eraser" class="w-4 h-4"></i></button>
+              <button type="button" class="edit-cat-btn p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50" data-name="${escapeHtml(c.name)}" title="Edit category"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+              <button type="button" class="del-cat-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-25" data-name="${escapeHtml(c.name)}" ${categories.length <= 1 ? 'disabled' : ''} title="Delete category"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.move-cat-up').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const i = Number(btn.dataset.idx);
+          if (i <= 0) return;
+          [categories[i - 1], categories[i]] = [categories[i], categories[i - 1]];
+          try {
+            await api('/api/categories/reorder', { method: 'POST', body: JSON.stringify({ order: categories.map(c => c.name) }) });
+            renderCategoriesTable();
+            renderCatalogStats();
+            if (rawTransferRows.length > 0) processTransferRows();
+          } catch (err) { showToast(err.message, 'error'); }
+        });
+      });
+
+      tbody.querySelectorAll('.move-cat-down').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const i = Number(btn.dataset.idx);
+          if (i >= categories.length - 1) return;
+          [categories[i + 1], categories[i]] = [categories[i], categories[i + 1]];
+          try {
+            await api('/api/categories/reorder', { method: 'POST', body: JSON.stringify({ order: categories.map(c => c.name) }) });
+            renderCategoriesTable();
+            renderCatalogStats();
+            if (rawTransferRows.length > 0) processTransferRows();
+          } catch (err) { showToast(err.message, 'error'); }
+        });
+      });
+
+      tbody.querySelectorAll('.download-cat-json-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!currentUser || currentUser.role !== 'admin') {
+            showToast('Admin access required', 'error');
+            return;
+          }
+          const name = btn.dataset.name;
+          window.location.href = `/api/categories/export?name=${encodeURIComponent(name)}`;
+          showToast(`Downloading JSON for "${name}"`, 'success');
+        });
+      });
+
+      tbody.querySelectorAll('.upload-cat-json-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pendingCatUpload = { category: btn.dataset.name, data: null, fileName: '' };
+          document.getElementById('cat-row-upload-input').click();
+        });
+      });
+
+      tbody.querySelectorAll('.clear-cat-data-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.name;
+          const cnt = catalog.filter(x => x.category === name).length;
+          openConfirm('Clear Category Data', `Remove all ${cnt} items inside "${name}" from the database? The category itself will stay.`, async () => {
+            try {
+              await api('/api/categories/clear', { method: 'POST', body: JSON.stringify({ category: name }) });
+              await loadBootstrapData();
+              if (rawTransferRows.length > 0) processTransferRows();
+              showToast(`Cleared items from "${name}"`, 'success');
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      });
+
+      tbody.querySelectorAll('.edit-cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = categories.find(x => x.name === btn.dataset.name);
+          if (!c) return;
+          document.getElementById('category-modal-title').textContent = 'Edit Category';
+          document.getElementById('edit-cat-original').value = c.name;
+          document.getElementById('cat-name-input').value = c.name;
+          document.getElementById('cat-keywords-input').value = (c.keywords || []).join(', ');
+          document.getElementById('cat-color-input').value = c.color || 'slate';
+          openModal('category-modal');
+        });
+      });
+
+      tbody.querySelectorAll('.del-cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.name;
+          const cnt = catalog.filter(x => x.category === name).length;
+          const msg = cnt > 0
+            ? `Delete category "${name}" and remove its ${cnt} items?`
+            : `Delete empty category "${name}"?`;
+          openConfirm('Delete Category', msg, async () => {
+            try {
+              await api(`/api/categories/${encodeURIComponent(name)}`, { method: 'DELETE' });
+              if (selectedCat === name) selectedCat = 'ALL';
+              await loadBootstrapData();
+              if (rawTransferRows.length > 0) processTransferRows();
+              showToast(`Category "${name}" deleted`, 'success');
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ADMIN: USERS CRUD
+    function renderUsersTable() {
+      const tbody = document.getElementById('users-tbody');
+      tbody.innerHTML = users.map(u => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-semibold text-slate-900">${escapeHtml(u.username)}</td>
+          <td class="px-4 py-3">
+            <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'}">${escapeHtml(u.role)}</span>
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">
+            <button type="button" class="edit-user-btn p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50" data-username="${escapeHtml(u.username)}" title="Edit user"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button type="button" class="del-user-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30" data-username="${escapeHtml(u.username)}" ${u.username === currentUser.username ? 'disabled' : ''} title="Delete user"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.edit-user-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const u = users.find(x => x.username === btn.dataset.username);
+          if (!u) return;
+          document.getElementById('user-modal-title').textContent = 'Edit User';
+          document.getElementById('edit-user-original').value = u.username;
+          document.getElementById('user-username').value = u.username;
+          document.getElementById('user-password').value = '';
+        document.getElementById('user-password').required = true;
+        document.getElementById('user-password').placeholder = 'Set password';
+          document.getElementById('user-password').required = false;
+          document.getElementById('user-password').placeholder = 'Leave blank to keep current';
+          document.getElementById('user-role').value = u.role;
+          openModal('user-modal');
+        });
+      });
+
+      tbody.querySelectorAll('.del-user-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.username;
+          if (name === currentUser.username) return;
+          openConfirm('Delete User', `Remove user account "${name}" from database?`, async () => {
+            try {
+              await api(`/api/users/${encodeURIComponent(name)}`, { method: 'DELETE' });
+              users = users.filter(x => x.username !== name);
+              renderUsersTable();
+              showToast(`User "${name}" removed`, 'success');
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // INIT EVENTS
+    document.addEventListener('DOMContentLoaded', () => {
+      // Login events
+      document.getElementById('toggle-pw-btn').addEventListener('click', () => {
+        const inp = document.getElementById('login-password');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+
+      document.getElementById('login-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const uname = document.getElementById('login-username').value.trim();
+        const pw = document.getElementById('login-password').value;
+        try {
+          await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: uname, password: pw }) });
+          document.getElementById('login-error').classList.add('hidden');
+          await loadBootstrapData();
+          showToast(`Welcome back, ${currentUser.username} (${currentUser.role})`, 'success');
+        } catch (err) {
+          document.getElementById('login-error-text').textContent = err.message || 'Invalid username or password.';
+          document.getElementById('login-error').classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', async () => {
+        try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+        currentUser = null;
+        catalog = [];
+        categories = [];
+        users = [];
+        document.getElementById('login-password').value = '';
+        applyAuthView();
+      });
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Search controls
+      document.getElementById('search-input').addEventListener('input', () => {
+        searchPage = 1;
+        renderSearchTable();
+      });
+      document.getElementById('clear-search-btn').addEventListener('click', () => {
+        document.getElementById('search-input').value = '';
+        searchPage = 1;
+        renderSearchTable();
+      });
+      document.getElementById('search-sort').addEventListener('change', () => {
+        searchPage = 1;
+        renderSearchTable();
+      });
+
+      document.getElementById('prev-page-btn').addEventListener('click', () => {
+        if (searchPage > 1) { searchPage--; renderSearchTable(); }
+      });
+      document.getElementById('next-page-btn').addEventListener('click', () => {
+        searchPage++; renderSearchTable();
+      });
+
+      // Transfer Upload
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('transfer-file-input');
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500', 'bg-indigo-50/60'); });
+      dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60'); });
+      dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleTransferFile(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener('change', e => {
+        if (e.target.files && e.target.files[0]) handleTransferFile(e.target.files[0]);
+        fileInput.value = '';
+      });
+
+      document.getElementById('load-sample-btn').addEventListener('click', () => {
+        rawTransferRows = SAMPLE_TRANSFER;
+        loadedFileName = 'stock-transfer-2026-12-21_02-25.xlsx';
+        const badge = document.getElementById('loaded-file-badge');
+        badge.classList.remove('hidden');
+        badge.textContent = `Loaded Sample: ${loadedFileName} (${SAMPLE_TRANSFER.length} rows)`;
+        processTransferRows();
+        showToast('Sample transfer loaded & sorted', 'success');
+      });
+
+      document.getElementById('part-match-toggle').addEventListener('change', () => {
+        if (rawTransferRows.length > 0) processTransferRows();
+      });
+
+      document.getElementById('download-pdf-btn').addEventListener('click', downloadPortraitPDF);
+      document.getElementById('modal-download-pdf-btn').addEventListener('click', downloadPortraitPDF);
+      document.getElementById('preview-pdf-btn').addEventListener('click', () => {
+        if (processedTransferRows.length === 0) {
+          showToast('Upload a file first to preview', 'error');
+          return;
+        }
+        document.getElementById('print-area').innerHTML = buildPreviewHtml();
+        openModal('preview-modal');
+      });
+      document.getElementById('modal-print-btn').addEventListener('click', () => window.print());
+
+      // Admin Product CRUD
+      document.getElementById('open-add-product-btn').addEventListener('click', openAddProductModal);
+      document.getElementById('product-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const id = document.getElementById('prod-id').value;
+        const cat = document.getElementById('prod-cat').value;
+        const sku = document.getElementById('prod-sku').value.trim();
+        const part = document.getElementById('prod-part').value.trim();
+        const name = document.getElementById('prod-name').value.trim();
+        const cartonVal = document.getElementById('prod-carton').value.trim();
+        const carton = cartonVal === '' ? null : Number(cartonVal);
+        try {
+          if (id) {
+            const { product } = await api(`/api/products/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ category: cat, sku, part, name, carton }) });
+            const idx = catalog.findIndex(x => x.id === id);
+            if (idx !== -1) catalog[idx] = product;
+            showToast('Product updated in database', 'success');
+          } else {
+            const { product } = await api('/api/products', { method: 'POST', body: JSON.stringify({ category: cat, sku, part, name, carton }) });
+            catalog.unshift(product);
+            showToast('Product saved to database', 'success');
+          }
+          closeModal('product-modal');
+          renderCatalogStats();
+          renderSearchTable();
+          if (rawTransferRows.length > 0) processTransferRows();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      // Admin User CRUD
+      document.getElementById('open-add-user-btn').addEventListener('click', () => {
+        document.getElementById('user-modal-title').textContent = 'Add User';
+        document.getElementById('edit-user-original').value = '';
+        document.getElementById('user-username').value = '';
+        document.getElementById('user-password').value = '';
+        document.getElementById('user-role').value = 'user';
+        openModal('user-modal');
+      });
+
+      document.getElementById('user-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const orig = document.getElementById('edit-user-original').value;
+        const uname = document.getElementById('user-username').value.trim();
+        const pw = document.getElementById('user-password').value;
+        const role = document.getElementById('user-role').value;
+        if (!uname || (!orig && !pw)) return;
+        try {
+          if (orig) {
+            await api(`/api/users/${encodeURIComponent(orig)}`, { method: 'PUT', body: JSON.stringify({ username: uname, password: pw, role }) });
+            showToast(`User "${uname}" updated in database`, 'success');
+          } else {
+            await api('/api/users', { method: 'POST', body: JSON.stringify({ username: uname, password: pw, role }) });
+            showToast(`User "${uname}" created in database`, 'success');
+          }
+          closeModal('user-modal');
+          await loadBootstrapData();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      // Admin Category Modal & Per-Category Upload
+      document.getElementById('open-add-cat-btn').addEventListener('click', () => {
+        document.getElementById('category-modal-title').textContent = 'Add Category';
+        document.getElementById('edit-cat-original').value = '';
+        document.getElementById('cat-name-input').value = '';
+        document.getElementById('cat-keywords-input').value = '';
+        document.getElementById('cat-color-input').value = 'teal';
+        openModal('category-modal');
+      });
+
+      document.getElementById('category-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const orig = document.getElementById('edit-cat-original').value;
+        const name = document.getElementById('cat-name-input').value.trim();
+        const kwRaw = document.getElementById('cat-keywords-input').value;
+        const keywords = kwRaw.split(',').map(k => k.trim()).filter(Boolean);
+        const color = document.getElementById('cat-color-input').value;
+        if (!name) return;
+        try {
+          if (orig) {
+            await api(`/api/categories/${encodeURIComponent(orig)}`, { method: 'PUT', body: JSON.stringify({ name, color, keywords }) });
+            if (selectedCat === orig) selectedCat = name;
+            showToast(`Category "${name}" updated`, 'success');
+          } else {
+            await api('/api/categories', { method: 'POST', body: JSON.stringify({ name, color, keywords }) });
+            showToast(`Category "${name}" added`, 'success');
+          }
+          closeModal('category-modal');
+          await loadBootstrapData();
+          if (rawTransferRows.length > 0) processTransferRows();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      document.getElementById('cat-row-upload-input').addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !pendingCatUpload) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const arr = JSON.parse(ev.target.result);
+            if (!Array.isArray(arr)) {
+              showToast('JSON file must be an array of products', 'error');
+              pendingCatUpload = null;
+              return;
+            }
+            pendingCatUpload.data = arr;
+            pendingCatUpload.fileName = file.name;
+            document.getElementById('cat-upload-desc').textContent = `Ready to import ${arr.length} rows from "${file.name}" into "${pendingCatUpload.category}".`;
+            openModal('cat-upload-modal');
+          } catch (err) {
+            showToast('Invalid JSON file format', 'error');
+            pendingCatUpload = null;
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('cat-upload-append-btn').addEventListener('click', () => {
+        if (pendingCatUpload && pendingCatUpload.data) {
+          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'append');
+        }
+        pendingCatUpload = null;
+        closeModal('cat-upload-modal');
+      });
+
+      document.getElementById('cat-upload-replace-btn').addEventListener('click', () => {
+        if (pendingCatUpload && pendingCatUpload.data) {
+          importJsonArrayIntoCategory(pendingCatUpload.data, pendingCatUpload.category, 'replace');
+        }
+        pendingCatUpload = null;
+        closeModal('cat-upload-modal');
+      });
+
+      // Admin Catalog JSON Import
+      document.getElementById('import-catalog-input').addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const arr = JSON.parse(ev.target.result);
+            const forcedCat = document.getElementById('import-cat-select').value;
+            const mode = document.getElementById('import-mode-select').value;
+            importJsonArrayIntoCategory(arr, forcedCat, mode);
+          } catch (err) {
+            showToast('Invalid JSON file format', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('export-catalog-btn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(catalog, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `stockbox-catalog-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Catalog exported', 'success');
+      });
+
+      document.getElementById('reset-catalog-btn').addEventListener('click', async () => {
+        try {
+          await loadBootstrapData();
+          showToast('Synced latest data from database', 'success');
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      // Modal close buttons
+      document.querySelectorAll('.close-modal-btn').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.target));
+      });
+      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        const fn = pendingConfirmFn;
+        pendingConfirmFn = null;
+        closeModal('confirm-modal');
+        if (typeof fn === 'function') fn();
+      });
+
+      // Check existing HttpOnly session cookie
+      (async () => {
+        try {
+          const { user } = await api('/api/auth/me');
+          if (user) {
+            await loadBootstrapData();
+            return;
+          }
+        } catch {}
+        applyAuthView();
+      })();
+    });
+  </script>
+</body>
+</html>
